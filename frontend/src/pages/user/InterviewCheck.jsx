@@ -7,6 +7,7 @@ import { uploadVoiceSample } from '../../utils/wavEncoder';
 import Button from '../../components/common/Button';
 import soundEffects from '../../core/audio/soundEffects';
 import ROUTES from '../../core/routes';
+import { LIVENESS, STEP_INFO, createStepTracker, measureFrame } from '../../utils/liveness';
 import '../../styles/pages/portal.css';
 
 export default function InterviewCheck() {
@@ -68,6 +69,7 @@ export default function InterviewCheck() {
   // Clean up media tracks on unmount
   useEffect(() => {
     return () => {
+      cancelLiveness();
       stopCamera();
       stopVoiceRecording();
     };
@@ -90,13 +92,17 @@ export default function InterviewCheck() {
     const LOCAL_MODEL_URL = '/models';
     const CDN_MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights/';
     try {
+      // The full 68-point landmark model tracks eyelids well enough to see a
+      // blink; the liveness check needs it (the tiny model is too coarse).
       try {
         await window.faceapi.nets.tinyFaceDetector.loadFromUri(LOCAL_MODEL_URL);
         await window.faceapi.nets.faceLandmark68TinyNet.loadFromUri(LOCAL_MODEL_URL);
+        await window.faceapi.nets.faceLandmark68Net.loadFromUri(LOCAL_MODEL_URL);
         await window.faceapi.nets.faceRecognitionNet.loadFromUri(LOCAL_MODEL_URL);
       } catch (localErr) {
         await window.faceapi.nets.tinyFaceDetector.loadFromUri(CDN_MODEL_URL);
         await window.faceapi.nets.faceLandmark68TinyNet.loadFromUri(CDN_MODEL_URL);
+        await window.faceapi.nets.faceLandmark68Net.loadFromUri(CDN_MODEL_URL);
         await window.faceapi.nets.faceRecognitionNet.loadFromUri(CDN_MODEL_URL);
       }
       setModelsLoaded(true);
@@ -176,7 +182,7 @@ export default function InterviewCheck() {
 
         if (det) {
           setFaceDetected(true);
-          setFaceStatus('✓ Face detected! Click "Capture & Verify Face" to proceed.');
+          setFaceStatus('✓ Face detected. Next you will turn your head and blink, to prove you are a live person and not a photo.');
           setFaceStatusClass('success');
 
           if (ctx) {
@@ -216,32 +222,109 @@ export default function InterviewCheck() {
     requestAnimationFrame(loop);
   }
 
+  // ── Liveness check (turn left / turn right / blink, in a random order) ──────
+  // { phase: 'idle'|'starting'|'running'|'checking', steps, index, returnToCentre }
+  const [liveness, setLiveness] = useState({ phase: 'idle', steps: [], index: 0, returnToCentre: false });
+  const livenessRunRef = useRef(null);
+
+  async function detectDescriptor() {
+    for (const inputSize of [320, 224, 160, 416]) {
+      const options = new window.faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.15 });
+      const result = await window.faceapi
+        .detectSingleFace(videoRef.current, options)
+        .withFaceLandmarks(true)
+        .withFaceDescriptor();
+      if (result) return Array.from(result.descriptor);
+    }
+    return null;
+  }
+
+  /** Watch the camera until every step is done. Resolves with the samples, rejects on timeout/cancel. */
+  function runLivenessLoop(run) {
+    return new Promise((resolve, reject) => {
+      const options = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 });
+      let lastT = -1;
+      let shown = { index: 0, returnToCentre: false };
+
+      async function tick() {
+        if (!run.active) return reject(new Error('Liveness check cancelled.'));
+        const now = performance.now();
+        if (now - run.t0 > LIVENESS.timeLimitMs) {
+          return reject(new Error('Time ran out. Follow each instruction on screen, then try again.'));
+        }
+        try {
+          const video = videoRef.current;
+          const det = video && await window.faceapi.detectSingleFace(video, options).withFaceLandmarks();
+          const m = det && measureFrame(det.landmarks.positions);
+          const t = Math.round((performance.now() - run.t0) * 10) / 10;
+          if (m && t > lastT) {
+            lastT = t;
+            const s = run.tracker.push({ t, yaw: Number(m.yaw.toFixed(4)), ear: Number(m.ear.toFixed(4)) });
+            if (s.index !== shown.index || s.returnToCentre !== shown.returnToCentre) {
+              if (s.index !== shown.index) soundEffects.playClick();
+              shown = { index: s.index, returnToCentre: s.returnToCentre };
+              setLiveness((prev) => ({ ...prev, index: s.index, returnToCentre: s.returnToCentre }));
+            }
+            if (s.done) return resolve(run.tracker.samples);
+          }
+        } catch (err) {
+          console.error('[Liveness loop error]', err);
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  }
+
+  function cancelLiveness() {
+    if (livenessRunRef.current) livenessRunRef.current.active = false;
+  }
+
   async function captureAndVerifyFace() {
     if (!videoRef.current) return;
     loopActiveRef.current = false;
     setCapturingFace(true);
-    setFaceStatus('Capturing face image & extracting biometric footprint...');
+    setLiveness({ phase: 'starting', steps: [], index: 0, returnToCentre: false });
+    setFaceStatus('Preparing the liveness check...');
     setFaceStatusClass('info');
+    const ctx = faceCanvasRef.current?.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, faceCanvasRef.current.width, faceCanvasRef.current.height);
 
     try {
-      // Try inputSizes from fast to standard if detection fails
-      let result = null;
-      for (const inputSize of [320, 224, 160, 416]) {
-        const options = new window.faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.15 });
-        result = await window.faceapi
-          .detectSingleFace(videoRef.current, options)
-          .withFaceLandmarks(true)
-          .withFaceDescriptor();
-        if (result) break;
+      // 1. Liveness: a random order of actions issued and re-checked by the server
+      const { data: challenge } = await client.post('/biometric/liveness/challenge', { session_id: id });
+      const firstDescriptor = await detectDescriptor();
+      if (!firstDescriptor) {
+        throw new Error('No face detected. Please ensure good lighting and face the camera directly.');
+      }
+      const run = {
+        active: true,
+        t0: performance.now(),
+        tracker: createStepTracker(challenge.steps),
+      };
+      livenessRunRef.current = run;
+      setLiveness({ phase: 'running', steps: challenge.steps, index: 0, returnToCentre: false });
+      setFaceStatus('Follow the instruction on the camera. Hold still for a moment first.');
+
+      const samples = await runLivenessLoop(run);
+      const descriptor = await detectDescriptor();
+      if (!descriptor) {
+        throw new Error('Your face left the frame at the end. Please try again.');
       }
 
-      if (!result) {
-        throw new Error('No face detected during capture. Please ensure good lighting and face directly forward.');
+      setLiveness((prev) => ({ ...prev, phase: 'checking' }));
+      setFaceStatus('Checking liveness and comparing your face with your registered profile...');
+      const { data: live } = await client.post('/biometric/liveness/verify', {
+        session_id: id,
+        challenge_token: challenge.challenge_token,
+        samples,
+        descriptors: [firstDescriptor, descriptor],
+      });
+      if (!live.passed) {
+        throw new Error(live.message || 'Liveness check failed. Please try again.');
       }
 
-      setFaceStatus('Comparing face credentials with server database...');
-      const descriptor = Array.from(result.descriptor);
-      
+      // 2. Face identity check (records a mismatch on the session if it fails)
       const res = await client.post('/biometric/verify', {
         session_id: id,
         face_embedding: descriptor
@@ -250,9 +333,9 @@ export default function InterviewCheck() {
       if (res.data.face_match) {
         setFaceVerified(true);
         setFaceChecking(false);
-        setFaceStatus('✓ Face identity verified successfully.');
+        setFaceStatus('✓ Liveness confirmed and face identity verified.');
         setFaceStatusClass('success');
-        toast.success('Face Verified', 'Your face matched your registered credentials.');
+        toast.success('Face Verified', 'Live check passed and your face matched your registered profile.');
         stopCamera();
         setVoiceStatus('Click "Start Voice Verification" and read the text.');
       } else {
@@ -261,11 +344,15 @@ export default function InterviewCheck() {
       }
     } catch (err) {
       console.error(err);
-      setFaceStatus(err.message || 'Face verification failed. Please try again.');
+      const msg = err.response?.data?.detail || err.message || 'Face verification failed. Please try again.';
+      setFaceStatus(msg);
       setFaceStatusClass('err');
-      toast.error('Face ID Check Failed', err.message || 'Please look directly at the camera.');
+      if (msg !== 'Liveness check cancelled.') toast.error('Face ID Check Failed', msg);
       startFaceDetectionLoop();
     } finally {
+      if (livenessRunRef.current) livenessRunRef.current.active = false;
+      livenessRunRef.current = null;
+      setLiveness({ phase: 'idle', steps: [], index: 0, returnToCentre: false });
       setCapturingFace(false);
     }
   }
@@ -640,6 +727,9 @@ export default function InterviewCheck() {
                   pointerEvents: 'none',
                   transition: 'border-color 0.3s ease'
                 }} />
+                {liveness.phase !== 'idle' && (
+                  <LivenessPrompt liveness={liveness} />
+                )}
               </>
             ) : (
               <div style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
@@ -665,9 +755,15 @@ export default function InterviewCheck() {
             {faceStatus}
           </div>
 
-          {!faceVerified && faceChecking && (
+          {!faceVerified && faceChecking && liveness.phase === 'running' && (
+            <Button variant="secondary" onClick={cancelLiveness} fullWidth>
+              Cancel liveness check
+            </Button>
+          )}
+
+          {!faceVerified && faceChecking && liveness.phase !== 'running' && (
             <Button onClick={captureAndVerifyFace} loading={capturingFace} disabled={!faceDetected && !capturingFace} fullWidth>
-              {faceDetected ? 'Capture & Verify Face' : 'Detecting Face...'}
+              {faceDetected ? 'Start Liveness & Face Check' : 'Detecting Face...'}
             </Button>
           )}
 
@@ -939,6 +1035,48 @@ export default function InterviewCheck() {
         >
           Enter Interview Room
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Instruction overlay shown on the camera during the liveness check. */
+function LivenessPrompt({ liveness }) {
+  const { phase, steps, index, returnToCentre } = liveness;
+  const current = steps[index];
+  const info = current ? STEP_INFO[current] : null;
+
+  let icon = '⏳';
+  let text = 'Getting ready… look straight at the camera';
+  if (phase === 'checking') {
+    icon = '✓';
+    text = 'Checking…';
+  } else if (phase === 'running' && info) {
+    icon = returnToCentre ? '●' : info.icon;
+    text = returnToCentre ? 'Good, now face the camera again' : info.label;
+  }
+
+  return (
+    <div className="liveness-prompt" role="status" aria-live="assertive">
+      <div className="liveness-prompt__card">
+        <span
+          className={`liveness-prompt__icon${phase === 'running' && !returnToCentre && current !== 'blink' ? ' liveness-prompt__icon--nudge' : ''}`}
+          data-dir={current === 'turn_left' ? 'left' : current === 'turn_right' ? 'right' : undefined}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+        <span className="liveness-prompt__text">{text}</span>
+        {steps.length > 0 && (
+          <span className="liveness-prompt__dots" aria-label={`Step ${Math.min(index + 1, steps.length)} of ${steps.length}`}>
+            {steps.map((s, i) => (
+              <span
+                key={s}
+                className={`liveness-prompt__dot${i < index ? ' is-done' : i === index ? ' is-current' : ''}`}
+              />
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );

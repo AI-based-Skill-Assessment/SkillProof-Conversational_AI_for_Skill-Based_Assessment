@@ -852,3 +852,103 @@
   display: none;
 }
 
+/* ── Liveness check overlay (pre-interview face check) ── */
+.liveness-prompt {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+  pointer-events: none;
+}
+
+.liveness-prompt__card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(8, 15, 28, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  color: #f8fafc;
+  backdrop-filter: blur(6px);
+  animation: scaleIn 200ms ease both;
+}
+
+.liveness-prompt__icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(7, 152, 212, 0.25);
+  color: #7dd3fc;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.liveness-prompt__icon--nudge[data-dir='left'] {
+  animation: livenessNudgeLeft 900ms ease-in-out infinite;
+}
+
+.liveness-prompt__icon--nudge[data-dir='right'] {
+  animation: livenessNudgeRight 900ms ease-in-out infinite;
+}
+
+.liveness-prompt__text {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.liveness-prompt__dots {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+.liveness-prompt__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.25);
+  transition: background 200ms ease, transform 200ms ease;
+}
+
+.liveness-prompt__dot.is-current {
+  background: #38bdf8;
+  transform: scale(1.25);
+}
+
+.liveness-prompt__dot.is-done {
+  background: #22c55e;
+}
+
+@keyframes livenessNudgeLeft {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-5px); }
+}
+
+@keyframes livenessNudgeRight {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveness-prompt__card,
+  .liveness-prompt__icon--nudge[data-dir] {
+    animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .liveness-prompt__text {
+    font-size: 13px;
+  }
+}
+
