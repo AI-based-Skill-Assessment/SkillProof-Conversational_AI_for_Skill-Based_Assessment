@@ -14,6 +14,7 @@ from sqlalchemy import Column, DateTime, ForeignKey, JSON, String, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.database import Base
+from app.core.field_crypto import EncryptedJSON
 
 
 class BiometricProbe(Base):
@@ -26,5 +27,5 @@ class BiometricProbe(Base):
     # The person who was actually being interviewed (ground truth identity)
     subject_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     modality = Column(String(10), nullable=False)          # "face" | "voice"
-    embedding = Column(JSON, nullable=False)                # List[float]
+    embedding = Column(EncryptedJSON, nullable=False)       # List[float], encrypted at rest
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)

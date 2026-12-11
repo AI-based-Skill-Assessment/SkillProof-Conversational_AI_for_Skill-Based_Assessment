@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
+from app.core.field_crypto import EncryptedJSON
 
 
 class BiometricProfile(Base):
@@ -25,10 +26,11 @@ class BiometricProfile(Base):
     )
 
     # ── Registered Embeddings ────────────────────────────────────────────────
-    face_embedding   = Column(JSON, nullable=True)   # List[float] 128-dim
+    # Biometric templates are encrypted at rest (app/core/field_crypto.py)
+    face_embedding   = Column(EncryptedJSON, nullable=True)   # List[float] 128-dim
     face_registered  = Column(Boolean, nullable=False, default=False)
 
-    voice_embedding  = Column(JSON, nullable=True)   # List[float] MFCC spectral
+    voice_embedding  = Column(EncryptedJSON, nullable=True)   # List[float] ECAPA 192-d (or legacy spectral)
     voice_registered = Column(Boolean, nullable=False, default=False)
 
     # ── Duplicate Detection ──────────────────────────────────────────────────

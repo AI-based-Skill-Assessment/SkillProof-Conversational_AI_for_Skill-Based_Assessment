@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     # Only enable when the proxy sets that header itself (otherwise clients can fake it).
     TRUST_PROXY_HEADERS: bool = False
 
+    # Encryption at rest for face/voice templates (app/core/field_crypto.py).
+    # Comma-separated Fernet keys; the first encrypts, all decrypt (for rotation).
+    # Empty in development = a key derived from JWT_SECRET_KEY. Required in production.
+    BIOMETRIC_ENCRYPTION_KEYS: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -102,3 +107,14 @@ if settings.APP_ENV == "production":
             + ", ".join(_still_default)
             + ". Set them in backend/.env."
         )
+    if not settings.BIOMETRIC_ENCRYPTION_KEYS.strip():
+        raise RuntimeError(
+            "Refusing to start in production without BIOMETRIC_ENCRYPTION_KEYS (face/voice data "
+            "must be encrypted at rest). Generate one with: python -c \"from cryptography.fernet "
+            "import Fernet; print(Fernet.generate_key().decode())\""
+        )
+    try:
+        import cryptography  # noqa: F401
+    except ImportError:
+        raise RuntimeError("Refusing to start in production: the 'cryptography' package is required "
+                           "to encrypt biometric data. pip install -r requirements.txt")

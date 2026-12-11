@@ -9,6 +9,7 @@ from sqlalchemy.orm import relationship
 import enum
 
 from app.database import Base
+from app.core.field_crypto import EncryptedJSON
 
 
 class AccountType(str, enum.Enum):
@@ -35,9 +36,9 @@ class User(Base):
 
     # Biometric registration status (mirrors BiometricProfile convenience flags)
     face_registered = Column(Boolean, nullable=False, default=False)
-    face_embedding = Column(JSON, nullable=True)
+    face_embedding = Column(EncryptedJSON, nullable=True)    # encrypted at rest
     voice_registered = Column(Boolean, nullable=False, default=False)
-    voice_embedding = Column(JSON, nullable=True)
+    voice_embedding = Column(EncryptedJSON, nullable=True)   # encrypted at rest
 
     # Profile
     account_type = Column(
