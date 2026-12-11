@@ -17,7 +17,7 @@ export default function Security() {
         <div>
           <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12, color: 'var(--text-primary)' }}>1. Face & Voice Matching</h2>
           <p style={{ color: 'var(--text-secondary)' }}>
-            During registration we store numeric templates, not photos or recordings: a face descriptor computed in your browser (face-api.js) and a voice embedding (SpeechBrain ECAPA-TDNN when installed on the server, otherwise a spectral voice profile). During the interview, live samples are compared with these templates at fixed thresholds. Raw video is never uploaded; answer audio is sent only to be transcribed and is not stored.
+            During registration we store numeric templates, not photos or recordings: a face descriptor computed in your browser (face-api.js) and a voice embedding (SpeechBrain ECAPA-TDNN when installed on the server, otherwise a spectral voice profile). These templates are encrypted in the database (Fernet: AES with an integrity check). During the interview, live samples are compared with these templates at fixed thresholds; a face mismatch is only recorded after three failed checks in a row, and blurry, dark or turned-away frames are skipped rather than counted. Raw video is never uploaded; answer audio is sent only to be transcribed and is not stored. Logins, uploads and AI requests are rate-limited per device to slow down password guessing and abuse.
           </p>
         </div>
 
