@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from './Toast';
+import { useTheme } from '../../core/theme';
 import '../../styles/common/google-button.css';
 
 export default function GoogleButton({ onSuccess, label = "Sign in with Google" }) {
   const containerRef = useRef(null);
   const toast = useToast();
+  const { isDark } = useTheme();
   const [useMock, setUseMock] = useState(false);
 
   const configuredClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
@@ -42,8 +44,11 @@ export default function GoogleButton({ onSuccess, label = "Sign in with Google" 
             auto_select: false,
           });
 
+          // Re-render cleanly when the theme changes; Google's dark button
+          // ('filled_black') blends with the dark UI instead of a bright white box.
+          containerRef.current.innerHTML = '';
           window.google.accounts.id.renderButton(containerRef.current, {
-            theme: 'outline',
+            theme: isDark ? 'filled_black' : 'outline',
             size: 'large',
             text: 'signin_with',
             shape: 'rectangular',
@@ -63,7 +68,7 @@ export default function GoogleButton({ onSuccess, label = "Sign in with Google" 
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [GOOGLE_CLIENT_ID, toast]);
+  }, [GOOGLE_CLIENT_ID, toast, isDark]);
 
   const handleMockClick = () => {
     const email = prompt("Enter mock Gmail address for testing:", "candidate@gmail.com");

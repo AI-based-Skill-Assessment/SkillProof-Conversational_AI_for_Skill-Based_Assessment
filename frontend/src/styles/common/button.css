@@ -190,6 +190,13 @@
   cursor: var(--disabled-cursor);
 }
 
+/* A loading button is technically disabled, but it should look busy,
+   not greyed-out and broken. */
+.common-button--loading:disabled {
+  opacity: 0.88;
+  cursor: progress;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .common-button__ripple,
   .common-button--shimmer::after {

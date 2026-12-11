@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import ROUTES from './core/routes';
 import ProtectedRoute, { GuestRoute } from './core/auth/ProtectedRoute';
 
@@ -13,7 +13,10 @@ import AdminLayout from './layouts/AdminLayout';
 // the page being opened, not all three portals.
 
 // ── Pages: Public ────────────────────────────────────────────────────────────
-const LandingPage = lazy(() => import('./pages/public/LandingPage'));
+// The landing page is the first screen most visitors see, so it ships in the
+// main bundle instead of waiting for a separate chunk to download.
+import LandingPage from './pages/public/LandingPage';
+const NotFound = lazy(() => import('./pages/public/NotFound'));
 const OrganizationLandingPage = lazy(() => import('./pages/public/OrganizationLandingPage'));
 const HowItWorks = lazy(() => import('./pages/public/HowItWorks'));
 const Security = lazy(() => import('./pages/public/Security'));
@@ -257,8 +260,10 @@ export default function App() {
           <Route path={ROUTES.ADMIN.SETTINGS} element={<AdminSettings />} />
         </Route>
 
-        {/* ── 6. Fallback Redirect ────────────────────────────────────────────── */}
-        <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+        {/* ── 6. Fallback: friendly "page not found" with links to each portal ── */}
+        <Route element={<PublicLayout />}>
+          <Route path="*" element={<NotFound />} />
+        </Route>
       </Routes>
       </Suspense>
     </BrowserRouter>

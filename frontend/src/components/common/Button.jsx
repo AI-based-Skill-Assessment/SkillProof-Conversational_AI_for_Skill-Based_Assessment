@@ -58,7 +58,13 @@ export default function Button({
   }
 
   return (
-    <Tag className={classes} disabled={loading || disabled} onClick={handleClick} {...props}>
+    <Tag
+      className={classes}
+      disabled={loading || disabled}
+      aria-busy={loading || undefined}
+      onClick={handleClick}
+      {...props}
+    >
       {loading && <span className="common-button__spinner" aria-hidden="true" />}
       {children}
     </Tag>

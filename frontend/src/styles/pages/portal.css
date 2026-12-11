@@ -9,19 +9,43 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--background);
+  /* Same ambient look as the public pages: a soft blue beam from the top
+     and a faint glow at the bottom, so sign-in feels like the same product. */
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(56, 189, 248, 0.22) 0%, rgba(99, 102, 241, 0.10) 45%, transparent 75%),
+    radial-gradient(ellipse 60% 35% at 50% 108%, rgba(56, 189, 248, 0.10) 0%, transparent 70%),
+    var(--background);
   padding: var(--space-6);
 }
 
+/* Grid lines plus a dot matrix, fading out toward the edges. */
 .auth-container::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: linear-gradient(to bottom, transparent, black 25%, transparent 90%);
-  opacity: 0.3;
+  background-image:
+    radial-gradient(circle, var(--border) 1px, transparent 1.5px),
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 24px 24px, 48px 48px, 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, black 30%, transparent 85%);
+  opacity: 0.45;
+}
+
+/* Gentle glow behind the card so it lifts off the background. */
+.auth-container::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(560px, 90vw);
+  height: min(560px, 90vw);
+  transform: translate(-50%, -50%);
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(7, 152, 212, 0.14) 0%, transparent 65%);
+  pointer-events: none;
 }
 
 .auth-card {
