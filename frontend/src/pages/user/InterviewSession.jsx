@@ -12,6 +12,7 @@ import TechBackground from '../../components/common/TechBackground';
 import soundEffects from '../../core/audio/soundEffects';
 import ROUTES from '../../core/routes';
 import { createProctorState, observe, headPose, lookingAway, violationPayload } from '../../utils/faceProctor';
+import { frameQuality } from '../../utils/faceQuality';
 import '../../styles/pages/portal.css';
 
 // ── Developer Flag: Toggle strict lockdown for debugging/console access ──
@@ -82,6 +83,8 @@ export default function InterviewSession() {
 
   const [faceMatchPct, setFaceMatchPct] = useState(100);
   const [faceMatchStatus, setFaceMatchStatus] = useState('VERIFYING');
+  const [faceQualityHint, setFaceQualityHint] = useState('');
+  const faceMismatchStreakRef = useRef(0);
   const [detectedFacesCount, setDetectedFacesCount] = useState(0);
   const [voiceMatchPct, setVoiceMatchPct] = useState(94);
   const [voiceMatchStatus, setVoiceMatchStatus] = useState('MATCHING');
@@ -808,9 +811,17 @@ export default function InterviewSession() {
               if (timestamp - lastFaceVerifyTimeRef.current > 2500) {
                 lastFaceVerifyTimeRef.current = timestamp;
 
+                // Only judge identity on a usable frame (clear, close enough,
+                // facing the camera, reasonably lit). Unusable frames are
+                // skipped, not counted as a mismatch, and the candidate gets a hint.
+                const quality = frameQuality(origDet, video);
+                setFaceQualityHint(quality.ok ? '' : quality.hint);
+
                 // Extract descriptor directly from original detections object or compute on demand
                 let descriptorArray = null;
-                if (origDet && origDet.descriptor) {
+                if (!quality.ok) {
+                  descriptorArray = null;
+                } else if (origDet && origDet.descriptor) {
                   descriptorArray = Array.from(origDet.descriptor);
                 } else if (det && det.descriptor) {
                   descriptorArray = Array.from(det.descriptor);
@@ -840,20 +851,27 @@ export default function InterviewSession() {
                       const matchPct = Math.min(100, Math.max(10, Math.round(conf * 100)));
 
                       setFaceMatchPct(matchPct);
-                      setFaceMatchStatus(match ? 'MATCHING' : 'MISMATCH');
 
-                      if (!match) {
+                      // One failed check is usually lighting or motion; the server
+                      // only records an incident after 3 in a row, so only then
+                      // show the red alert.
+                      faceMismatchStreakRef.current = match ? 0 : faceMismatchStreakRef.current + 1;
+                      if (match) {
+                        setFaceMatchStatus('MATCHING');
+                        setCheatingAlert(false);
+                        setAlertReason('');
+                      } else if (faceMismatchStreakRef.current >= 3) {
+                        setFaceMatchStatus('MISMATCH');
                         setCheatingAlert(true);
                         setAlertReason('Face ID Mismatch: Person on camera does not match registered candidate profile.');
                       } else {
-                        setCheatingAlert(false);
-                        setAlertReason('');
+                        setFaceMatchStatus('VERIFYING');
                       }
                     }
                   } catch (apiErr) {
                     console.warn('Background face descriptor verification warning:', apiErr);
                   }
-                } else {
+                } else if (quality.ok) {
                   console.warn('⚠️ [FACE VERIFICATION SKIPPED] No 128D descriptor present on detection object.');
                 }
               }
@@ -2223,6 +2241,11 @@ export default function InterviewSession() {
                   {faceMatchStatus}
                 </span>
               </div>
+              {faceQualityHint && (
+                <div role="status" style={{ fontSize: 12, color: 'var(--warning)', lineHeight: 1.4 }}>
+                  Identity check paused: {faceQualityHint}
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Voice Match Status:</span>

@@ -29,11 +29,25 @@ def test_single_noisy_frame_is_not_an_incident():
     assert p.face_mismatch_count == 0 and p.face_mismatch_streak == 1
 
 
-def test_two_mismatches_in_a_row_start_one_incident():
+def test_three_face_mismatches_in_a_row_start_one_incident():
     p = _profile()
     starts = [biometric_repo._apply_check(p, "face", False) for _ in range(5)]
-    assert starts == [False, True, False, False, False]      # one long incident counts once
+    assert starts == [False, False, True, False, False]      # one long incident counts once
     assert p.face_mismatch_count == 1 and p.face_mismatch_streak == 5
+
+
+def test_two_isolated_face_mismatches_are_not_an_incident():
+    p = _profile()
+    for matched in (False, False, True, False, False, True):
+        biometric_repo._apply_check(p, "face", matched)
+    assert p.face_mismatch_count == 0
+
+
+def test_two_voice_mismatches_in_a_row_start_an_incident():
+    p = _profile()
+    starts = [biometric_repo._apply_check(p, "voice", False) for _ in range(3)]
+    assert starts == [False, True, False]
+    assert p.voice_mismatch_count == 1
 
 
 def test_a_match_does_not_erase_recorded_incidents():

@@ -268,9 +268,17 @@ async def record_precheck_face_verification(
 # Live Interview Dedicated Verification (Isolated for InterviewSession.jsx)
 # ─────────────────────────────────────────────────────────────────────────────
 
-# A single mismatching frame is usually noise (lighting, motion blur). Two in a
-# row start an incident; one incident is counted however long it lasts.
-MISMATCH_INCIDENT_AFTER = 2
+# A single mismatching check is usually noise (lighting, motion blur), so an
+# incident starts only after several in a row; one incident is counted however
+# long it lasts.
+#   face:  checked every ~2.5 s. Replaying the pilot study's 896 genuine and 85
+#          impostor face checks (Dec 2026): 2-in-a-row flagged 8 of 14 genuine
+#          sessions (16 false incidents); 3-in-a-row flagged 5 of 14 (8 false
+#          incidents) and still caught the impostor session, at its 4th check
+#          instead of its 3rd.
+#   voice: checked once per answer with ECAPA-TDNN (FRR ~4% per sample), so two
+#          in a row is already rare for a genuine speaker.
+MISMATCH_INCIDENT_AFTER = {"face": 3, "voice": 2}
 
 # ECAPA-TDNN cosine similarity at or above which a voice sample is accepted as
 # the registered speaker. Calibrated on LibriSpeech (docs/paper/benchmark/
@@ -318,7 +326,7 @@ def _apply_check(profile: BiometricProfile, modality: str, matched: bool) -> boo
         return False
     streak = (getattr(profile, streak_attr, 0) or 0) + 1
     setattr(profile, streak_attr, streak)
-    if streak == MISMATCH_INCIDENT_AFTER:
+    if streak == MISMATCH_INCIDENT_AFTER[modality]:
         setattr(profile, f"{modality}_mismatch_count", (getattr(profile, f"{modality}_mismatch_count") or 0) + 1)
         return True
     return False

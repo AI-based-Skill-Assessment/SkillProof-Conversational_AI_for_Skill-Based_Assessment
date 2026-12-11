@@ -5,6 +5,7 @@ import { useToast } from '../../components/common/Toast';
 import client from '../../core/api/client';
 import Button from '../../components/common/Button';
 import ROUTES from '../../core/routes';
+import { FACE_QUALITY, frameQuality } from '../../utils/faceQuality';
 import '../../styles/pages/biometrics-premium.css';
 
 export default function FaceRegistration() {
@@ -226,8 +227,21 @@ export default function FaceRegistration() {
             }
           }
 
-          // Auto-capture trigger after holding pose for ~800ms
-          if (isPoseMatch && det.descriptor) {
+          // Only clear, close, well-lit frames count towards the template
+          // (turned poses are expected for steps 2 and 3, so yaw is only
+          // checked on the frontal step).
+          const quality = isPoseMatch
+            ? frameQuality(det, video, currentStep === 1 ? FACE_QUALITY : { ...FACE_QUALITY, yaw: [-1, 2] })
+            : { ok: false };
+          if (isPoseMatch && !quality.ok && quality.hint) {
+            setStatusMessage(quality.hint);
+            setStatusClass('warn');
+          }
+
+          // Auto-capture after ~8 good frames (~800 ms steady hold). The template
+          // stays a single real frame: on the pilot data, averaging frames let
+          // ~3x more impostors through (an "average face" is close to everyone).
+          if (isPoseMatch && quality.ok && det.descriptor) {
             autoCaptureHoldRef.current += 1;
             if (autoCaptureHoldRef.current >= 8) { // ~800ms steady hold
               autoCaptureHoldRef.current = 0;
