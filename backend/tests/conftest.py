@@ -24,6 +24,15 @@ from app.main import app  # noqa: E402
 from app.security.jwt import create_access_token  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with empty rate-limit counters (they're shared, in memory)."""
+    from app.security.rate_limit import LIMITER
+    LIMITER.reset()
+    yield
+    LIMITER.reset()
+
+
 @pytest.fixture
 def client():
     # No `with` block -> app lifespan (DB migrations, Redis, admin seed) is not run

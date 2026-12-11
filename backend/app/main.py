@@ -112,6 +112,16 @@ _lan_origin_regex = (
     if settings.CORS_ALLOW_LAN else None
 )
 
+# Rate limiting is added BEFORE CORS so CORS stays the outer layer and a
+# 429 "too many requests" reply still carries CORS headers the browser can read.
+from app.security.rate_limit import RateLimitMiddleware  # noqa: E402
+
+app.add_middleware(
+    RateLimitMiddleware,
+    enabled=settings.RATE_LIMIT_ENABLED,
+    trust_proxy=settings.TRUST_PROXY_HEADERS,
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,

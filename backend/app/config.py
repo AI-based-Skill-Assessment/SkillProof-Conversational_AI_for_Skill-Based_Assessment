@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     # participants' informed consent.
     RESEARCH_LOGGING: bool = False
 
+    # Per-IP request limits (app/security/rate_limit.py): logins, uploads and the
+    # paid AI endpoints get stricter limits than ordinary API calls.
+    RATE_LIMIT_ENABLED: bool = True
+    # Behind a reverse proxy or tunnel, use the client IP from X-Forwarded-For.
+    # Only enable when the proxy sets that header itself (otherwise clients can fake it).
+    TRUST_PROXY_HEADERS: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
