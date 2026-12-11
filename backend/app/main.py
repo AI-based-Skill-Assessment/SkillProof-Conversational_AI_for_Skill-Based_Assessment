@@ -27,6 +27,7 @@ from app.controllers.score import router as score_router
 from app.controllers.voice_interview import router as voice_router
 from app.controllers.biometric import router as biometric_router
 from app.controllers.liveness import router as liveness_router
+from app.controllers.catalog import router as catalog_router
 from app.controllers.auth import router as auth_router
 from app.controllers.admin_mgmt import router as admin_mgmt_router
 from app.controllers.org_portal import router as org_portal_router
@@ -135,6 +136,7 @@ app.include_router(interview_router,  prefix="/api/v1", tags=["Interview"])
 app.include_router(score_router,      prefix="/api/v1", tags=["Scores"])
 app.include_router(biometric_router,  prefix="/api/v1", tags=["Biometrics"])
 app.include_router(liveness_router,   prefix="/api/v1", tags=["Biometrics"])
+app.include_router(catalog_router,    prefix="/api/v1", tags=["Ingest"])
 app.include_router(live_router,       prefix="/api/v1", tags=["Live Interview (Pipecat)"])
 
 

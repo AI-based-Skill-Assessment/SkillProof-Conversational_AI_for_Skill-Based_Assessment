@@ -60,6 +60,7 @@ async def ingest_credentials(
 
 
     # 1. Determine intake mode
+    declared_skills = None
     has_files = len(uploaded_files) > 0
     has_skills = skill_text and skill_text.strip()
 
@@ -104,6 +105,14 @@ async def ingest_credentials(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="'role' is required when using the skill-only path (Path B)."
             )
+        # Only roles and skills from the catalogue (GET /catalog/skills) are accepted,
+        # so free text like "asdf" can't start an interview.
+        from app.core.skills_catalog import validate_declaration
+        try:
+            role, declared_skills = validate_declaration(role, skill_text)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        skill_text = ", ".join(declared_skills)
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -195,7 +204,8 @@ async def ingest_credentials(
             for f in uploaded_files:
                 await ingest_service.ingest_certificate(db, session.id, f)
         else:
-            await ingest_service.ingest_skill_only(db, session.id, skill_text or "", role or "")
+            await ingest_service.ingest_skill_only(db, session.id, skill_text or "", role or "",
+                                                   skills=declared_skills)
     except Exception as e:
         await db.rollback()
         try:

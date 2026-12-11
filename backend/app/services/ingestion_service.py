@@ -281,14 +281,18 @@ class IngestionService:
         db: AsyncSession, 
         session_id: UUID, 
         skill_text: str,
-        role: str
+        role: str,
+        skills: list | None = None,
     ) -> dict:
         """
         PATH B: Process skill-only input declarations.
-        Normalize raw input string against vocabulary.
+        `skills` = names already validated against the catalogue (candidate form);
+        otherwise (e.g. placement drives) the raw text is normalised against the vocabulary.
         """
-        # Extract and normalize skills
-        skills = extract_skills_from_text(skill_text)
+        if skills:
+            skills = list(skills)
+        else:
+            skills = extract_skills_from_text(skill_text)
 
         # If nothing matched the vocabulary (e.g. "frontend"), keep what the
         # candidate actually typed instead of leaving the list empty — otherwise
