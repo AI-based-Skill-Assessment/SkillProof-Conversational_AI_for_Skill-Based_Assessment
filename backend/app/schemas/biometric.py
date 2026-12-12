@@ -14,10 +14,20 @@ from pydantic import BaseModel, Field
 
 from typing import List, Optional, Any
 
+
+class FaceCrop(BaseModel):
+    """A small JPEG of the face region plus face-api.js's 5 landmarks in its pixel
+    coordinates (left eye, right eye, nose tip, left and right mouth corner).
+    The server aligns it and computes an ArcFace embedding (app/core/arcface.py)."""
+    image: str = Field(..., max_length=600_000, description="data URL or base64 JPEG, ~10-40 KB")
+    landmarks: List[List[float]] = Field(..., min_length=5, max_length=5)
+
+
 class BiometricRegisterRequest(BaseModel):
     session_id:      Optional[UUID] = None
     face_image:      Optional[str] = None
     face_embedding:  Optional[Any] = None
+    face_crops:      Optional[List[FaceCrop]] = Field(None, max_length=3, description="one per registered pose")
     voice_embedding: Optional[Any] = None
 
 
@@ -67,6 +77,7 @@ class BiometricVerifyRequest(BaseModel):
     session_id:      Optional[UUID] = None
     face_embedding:  Optional[Any] = None
     face_image:      Optional[str] = None
+    face_crop:       Optional[FaceCrop] = None
     voice_embedding: Optional[Any] = None
 
 
@@ -74,6 +85,7 @@ class BiometricVerifyResponse(BaseModel):
     session_id:      Optional[UUID] = None
     face_match:      bool
     voice_match:     bool
+    face_method:     Optional[str] = None   # "fusion" | "arcface" | "faceapi" | None
     face_confidence: float
     voice_confidence: float
     flagged:         bool
@@ -94,6 +106,7 @@ class InterviewVerifyRequest(BaseModel):
     """
     session_id:      UUID
     face_embedding:  Optional[List[float]] = None
+    face_crop:       Optional[FaceCrop] = None
     voice_embedding: Optional[List[float]] = None
 
 
@@ -101,6 +114,7 @@ class InterviewVerifyResponse(BaseModel):
     session_id:          UUID
     face_match:          Optional[bool] = None   # None = not checked in this call
     voice_match:         Optional[bool] = None
+    face_method:         Optional[str] = None    # "fusion" | "arcface" | "faceapi" | None
     face_confidence:     float
     voice_confidence:    float
     face_mismatch_count: int

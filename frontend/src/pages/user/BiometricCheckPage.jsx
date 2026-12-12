@@ -4,6 +4,7 @@ import { useAuth } from '../../core/auth/AuthContext';
 import { useToast } from '../../components/common/Toast';
 import client from '../../core/api/client';
 import { uploadVoiceSample } from '../../utils/wavEncoder';
+import { faceCrop } from '../../utils/faceCrop';
 import Button from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import ROUTES from '../../core/routes';
@@ -249,7 +250,8 @@ export default function BiometricCheckPage() {
       const descriptor = Array.from(result.descriptor);
 
       const res = await client.post('/biometric/verify', {
-        face_embedding: descriptor
+        face_embedding: descriptor,
+        face_crop: faceCrop(videoRef.current, result) || undefined,
       });
 
       if (res.data.face_match) {

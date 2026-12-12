@@ -13,6 +13,7 @@ import soundEffects from '../../core/audio/soundEffects';
 import ROUTES from '../../core/routes';
 import { createProctorState, observe, headPose, lookingAway, violationPayload } from '../../utils/faceProctor';
 import { frameQuality } from '../../utils/faceQuality';
+import { faceCrop } from '../../utils/faceCrop';
 import '../../styles/pages/portal.css';
 
 // ── Developer Flag: Toggle strict lockdown for debugging/console access ──
@@ -85,6 +86,7 @@ export default function InterviewSession() {
   const [faceMatchStatus, setFaceMatchStatus] = useState('VERIFYING');
   const [faceQualityHint, setFaceQualityHint] = useState('');
   const faceMismatchStreakRef = useRef(0);
+  const faceVerifyInFlightRef = useRef(false);
   const [detectedFacesCount, setDetectedFacesCount] = useState(0);
   const [voiceMatchPct, setVoiceMatchPct] = useState(94);
   const [voiceMatchStatus, setVoiceMatchStatus] = useState('MATCHING');
@@ -808,7 +810,9 @@ export default function InterviewSession() {
               }
 
               // Periodically verify facial descriptor against registered candidate database profile every 2500ms
-              if (timestamp - lastFaceVerifyTimeRef.current > 2500) {
+              // (skipped while the previous check is still on its way, so slow
+              // networks never queue up checks)
+              if (timestamp - lastFaceVerifyTimeRef.current > 2500 && !faceVerifyInFlightRef.current) {
                 lastFaceVerifyTimeRef.current = timestamp;
 
                 // Only judge identity on a usable frame (clear, close enough,
@@ -838,12 +842,16 @@ export default function InterviewSession() {
                 }
 
                 if (descriptorArray && descriptorArray.length >= 64) {
-                  try {
-                    const res = await client.post('/biometric/interview-verify', {
-                      session_id: id,
-                      face_embedding: descriptorArray
-                    });
-
+                  // Crop of this frame for the server's ArcFace check (~2-5 ms)
+                  const crop = faceCrop(video, origDet);
+                  // Sent in the background: the tracking loop keeps running at full
+                  // speed instead of freezing the face box until the server replies.
+                  faceVerifyInFlightRef.current = true;
+                  client.post('/biometric/interview-verify', {
+                    session_id: id,
+                    face_embedding: descriptorArray,
+                    face_crop: crop || undefined,
+                  }).then((res) => {
                     // face_match is null when the server didn't check the face this time
                     if (res.data && typeof res.data.face_match === 'boolean') {
                       const match = res.data.face_match;
@@ -868,9 +876,11 @@ export default function InterviewSession() {
                         setFaceMatchStatus('VERIFYING');
                       }
                     }
-                  } catch (apiErr) {
+                  }).catch((apiErr) => {
                     console.warn('Background face descriptor verification warning:', apiErr);
-                  }
+                  }).finally(() => {
+                    faceVerifyInFlightRef.current = false;
+                  });
                 } else if (quality.ok) {
                   console.warn('⚠️ [FACE VERIFICATION SKIPPED] No 128D descriptor present on detection object.');
                 }

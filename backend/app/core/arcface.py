@@ -7,10 +7,12 @@ region plus face-api's 5 landmarks (eye centres, nose tip, mouth corners) in
 that crop's pixel coordinates. Here the face is aligned to ArcFace's standard
 112x112 template with a similarity transform, scaled to [-1, 1] and embedded.
 
-Why this pipeline (LFW View-2, see docs/paper/benchmark/ARCFACE_RESULTS.md):
-the model itself is strong, but the earlier server code (stretch to 640x480 +
-Haar crop) and DeepFace's OpenCV detector crop inconsistently and scored WORSE
-than face-api.js. Consistent landmark alignment is what makes ArcFace pay off.
+Why this pipeline (LFW View-2, docs/paper/benchmark/FACE_FUSION_RESULTS.md):
+the earlier server code (stretch to 640x480 + Haar crop, 90.9%) and DeepFace's
+OpenCV detector (87.3%) cropped inconsistently. With this alignment ArcFace
+reaches 96.5% — still not better than face-api.js (97.1%) on its own, but the
+two combined (app/core/face_match.py) reach 97.5% and halve false rejections
+at FAR 0.1%. The crop is used for the check and never stored.
 
 Requires deepface + tensorflow (+ tf-keras) + opencv. is_available() is False
 without them, and callers fall back to the face-api.js descriptor.
@@ -97,11 +99,31 @@ def align(img_bgr, five: Sequence[Sequence[float]]):
     return cv2.warpAffine(img_bgr, m, (112, 112), borderValue=0.0)
 
 
+_infer_lock = threading.Lock()
+
+
 def embed_aligned(face_bgr_112) -> List[float]:
-    import numpy as np
     x = (face_bgr_112[:, :, ::-1].astype("float32") - 127.5) / 128.0     # BGR -> RGB, [-1, 1]
-    out = _get_model()(x[None], training=False).numpy()[0]
+    model = _get_model()
+    with _infer_lock:                     # one inference at a time (~0.3 s on CPU)
+        out = model(x[None], training=False).numpy()[0]
     return [float(v) for v in out]
+
+
+async def embed_crop(crop) -> Optional[List[float]]:
+    """Endpoint helper: FaceCrop -> ArcFace embedding, or None when ArcFace is
+    unavailable or the crop is unusable. Runs off the event loop so a ~0.3 s
+    inference never stalls other requests."""
+    if crop is None:
+        return None
+    import asyncio
+    if not await asyncio.to_thread(is_available):
+        return None
+    try:
+        return await asyncio.to_thread(embed, crop.image, crop.landmarks)
+    except Exception as exc:              # bad image / landmarks: fall back to face-api
+        print(f"[ArcFace] crop skipped: {exc}")
+        return None
 
 
 def embed(image_b64: str, five: Sequence[Sequence[float]]) -> List[float]:

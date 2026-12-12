@@ -33,23 +33,23 @@ router = APIRouter()
 from typing import Optional, List
 
 def _extract_face_embedding_if_present(face_image: Optional[str], fallback_emb: Optional[List[float]]) -> Optional[List[float]]:
-    if not face_image:
-        return fallback_emb
-    try:
-        from app.core.face_verifier import BackendFaceVerifier
-        verifier = BackendFaceVerifier()
-        img = verifier.base64_to_cv2(face_image)
-        face_crop = verifier.process_low_res_pipeline(img)
-        emb = verifier.extract_arcface_embedding(face_crop)
-        if emb:
-            return emb
-    except Exception as e:
-        print(f"[Biometric Controller] Backend ArcFace embedding extraction failed: {e}")
+    """The face-api.js descriptor sent by the browser.
+
+    `face_image` (a whole frame) used to be run through a stretch-to-640x480 +
+    Haar-crop ArcFace pipeline that scored WORSE than face-api.js on LFW (90.9%
+    vs 97.1%) and whose 512-d output was then truncated to 128 numbers. ArcFace
+    now comes only from an aligned `face_crop` (app/core/arcface.py)."""
     return fallback_emb
 
 
-async def _log_research_probes(db, session_id, face_emb, voice_emb) -> None:
-    """Store live samples for the evaluation study (RESEARCH_LOGGING only). Never breaks the check."""
+async def _arcface(crop) -> Optional[List[float]]:
+    from app.core import arcface
+    return await arcface.embed_crop(crop)
+
+
+async def _log_research_probes(db, session_id, face_emb, voice_emb, face_arc=None) -> None:
+    """Store live samples for the evaluation study (RESEARCH_LOGGING only). Never breaks the check.
+    ArcFace samples are logged as modality "face_arc" so both face models can be evaluated."""
     try:
         import uuid as _uuid
         from app.models.research import BiometricProbe
@@ -57,7 +57,7 @@ async def _log_research_probes(db, session_id, face_emb, voice_emb) -> None:
         sess = await session_repo.get_session(db, session_id)
         owner = getattr(sess, "owner_id", None)
         call_id = _uuid.uuid4()
-        for modality, emb in (("face", face_emb), ("voice", voice_emb)):
+        for modality, emb in (("face", face_emb), ("face_arc", face_arc), ("voice", voice_emb)):
             if emb:
                 db.add(BiometricProbe(call_id=call_id, session_id=session_id, subject_user_id=owner,
                                       modality=modality, embedding=list(emb)))
@@ -94,6 +94,12 @@ async def register_biometrics(
         )
 
     face_emb = _extract_face_embedding_if_present(getattr(payload, 'face_image', None), payload.face_embedding)
+    # ArcFace templates from the aligned pose crops, stored next to the face-api ones
+    if payload.face_crops:
+        from app.core.face_match import merge_templates
+        arc = [e for e in [await _arcface(c) for c in payload.face_crops] if e]
+        if arc:
+            face_emb = merge_templates(face_emb, arc)
     if face_emb is None and payload.voice_embedding is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -388,29 +394,18 @@ async def verify_biometrics(
     face_match = False;  face_conf = 0.0
     voice_match = False; voice_conf = 0.0
     mismatch = False
+    face_method = None
 
     face_emb = _extract_face_embedding_if_present(getattr(payload, 'face_image', None), payload.face_embedding)
-    if face_emb and ref_face_embedding:
-        is_arcface = len(face_emb) == 512 and len(ref_face_embedding) == 512
-        if is_arcface:
-            sim = biometric_repo.cosine_similarity(face_emb, ref_face_embedding)
-            face_conf = max(0.0, round(sim, 4))
-            face_match = sim >= 0.40
-        else:
-            dist = biometric_repo.compute_min_face_distance(
-                face_emb, ref_face_embedding
-            )
-            print(f"[DEBUG] Pre-interview 3-pose face distance: {dist:.4f} (Threshold: 0.48)")
-            # Strict Euclidean distance threshold: < 0.48 matches identical person, >= 0.48 strictly rejects different persons/friends
-            face_match = dist < 0.48
-            if face_match:
-                match_pct = round(max(60, min(99, (1.0 - (dist / 0.70)) * 100)))
-                face_conf = round(match_pct / 100.0, 4)
-            else:
-                match_pct = round(max(10, min(45, (1.0 - dist) * 100)))
-                face_conf = round(match_pct / 100.0, 4)
-        if not face_match:
-            mismatch = True
+    face_arc = await _arcface(payload.face_crop)
+    if (face_emb or face_arc) and ref_face_embedding:
+        from app.core.face_match import compare
+        cmp = compare(ref_face_embedding, live_faceapi=face_emb, live_arcface=face_arc)
+        print(f"[DEBUG] Pre-interview face check: method={cmp.method} score={cmp.score}")
+        if cmp.match is not None:
+            face_match, face_conf, face_method = cmp.match, cmp.confidence, cmp.method
+            if not face_match:
+                mismatch = True
 
     if payload.voice_embedding and ref_voice_embedding:
         sim = biometric_repo.voice_similarity(
@@ -438,6 +433,7 @@ async def verify_biometrics(
         session_id=payload.session_id,
         face_match=face_match,
         voice_match=voice_match,
+        face_method=face_method,
         face_confidence=face_conf,
         voice_confidence=voice_conf,
         flagged=mismatch,
@@ -491,11 +487,12 @@ async def interview_verify(
             await db.refresh(profile)
 
         face_emb = _extract_face_embedding_if_present(getattr(payload, 'face_image', None), payload.face_embedding)
+        face_arc = await _arcface(payload.face_crop)
 
         # Evaluation study: keep the raw live samples so FAR/FRR/EER can be measured
         from app.config import settings as _settings
-        if _settings.RESEARCH_LOGGING and (face_emb or payload.voice_embedding):
-            await _log_research_probes(db, payload.session_id, face_emb, payload.voice_embedding)
+        if _settings.RESEARCH_LOGGING and (face_emb or face_arc or payload.voice_embedding):
+            await _log_research_probes(db, payload.session_id, face_emb, payload.voice_embedding, face_arc)
 
         face_match, voice_match, face_conf, voice_conf, profile = (
             await biometric_repo.record_interview_verification(
@@ -503,8 +500,16 @@ async def interview_verify(
                 session_id=payload.session_id,
                 face_embedding=face_emb,
                 voice_embedding=payload.voice_embedding,
+                face_arcface=face_arc,
             )
         )
+        from app.core.face_match import has_arcface
+        face_method = None
+        if face_match is not None:
+            if face_arc and has_arcface(profile.face_embedding):
+                face_method = "fusion" if face_emb else "arcface"
+            else:
+                face_method = "faceapi"
         await db.commit()
         await db.refresh(profile)
 
@@ -580,6 +585,7 @@ async def interview_verify(
             session_id=payload.session_id,
             face_match=face_match,
             voice_match=voice_match,
+            face_method=face_method,
             face_confidence=face_conf,
             voice_confidence=voice_conf,
             face_mismatch_count=profile.face_mismatch_count,

@@ -8,6 +8,7 @@ import Button from '../../components/common/Button';
 import soundEffects from '../../core/audio/soundEffects';
 import ROUTES from '../../core/routes';
 import { LIVENESS, STEP_INFO, createStepTracker, measureFrame } from '../../utils/liveness';
+import { faceCrop } from '../../utils/faceCrop';
 import '../../styles/pages/portal.css';
 
 export default function InterviewCheck() {
@@ -227,14 +228,18 @@ export default function InterviewCheck() {
   const [liveness, setLiveness] = useState({ phase: 'idle', steps: [], index: 0, returnToCentre: false });
   const livenessRunRef = useRef(null);
 
-  async function detectDescriptor() {
+  async function detectDescriptor(withCrop = false) {
     for (const inputSize of [320, 224, 160, 416]) {
       const options = new window.faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.15 });
       const result = await window.faceapi
         .detectSingleFace(videoRef.current, options)
         .withFaceLandmarks(true)
         .withFaceDescriptor();
-      if (result) return Array.from(result.descriptor);
+      if (result) {
+        const descriptor = Array.from(result.descriptor);
+        // Crop of the same frame for the server's ArcFace check
+        return withCrop ? { descriptor, crop: faceCrop(videoRef.current, result) } : descriptor;
+      }
     }
     return null;
   }
@@ -307,10 +312,11 @@ export default function InterviewCheck() {
       setFaceStatus('Follow the instruction on the camera. Hold still for a moment first.');
 
       const samples = await runLivenessLoop(run);
-      const descriptor = await detectDescriptor();
-      if (!descriptor) {
+      const final = await detectDescriptor(true);
+      if (!final) {
         throw new Error('Your face left the frame at the end. Please try again.');
       }
+      const { descriptor, crop } = final;
 
       setLiveness((prev) => ({ ...prev, phase: 'checking' }));
       setFaceStatus('Checking liveness and comparing your face with your registered profile...');
@@ -327,7 +333,8 @@ export default function InterviewCheck() {
       // 2. Face identity check (records a mismatch on the session if it fails)
       const res = await client.post('/biometric/verify', {
         session_id: id,
-        face_embedding: descriptor
+        face_embedding: descriptor,
+        face_crop: crop || undefined,
       });
 
       if (res.data.face_match) {

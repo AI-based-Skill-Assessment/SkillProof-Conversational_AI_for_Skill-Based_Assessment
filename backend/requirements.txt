@@ -20,7 +20,10 @@ opencv-python-headless==4.9.0.80
 SpeechRecognition==3.10.4
 pydub==0.25.1
 
-# Face verification — DeepFace (ArcFace gold standard)
+# Face verification — DeepFace's ArcFace, fused with the browser's face-api.js score
+# (app/core/arcface.py, app/core/face_match.py). Tested: deepface 0.0.106, tensorflow 2.22.0.
+# Optional: without these the app uses face-api.js alone. app/core/arcface.py sets
+# TF_ENABLE_ONEDNN_OPTS=0 — with oneDNN on, an i5-1235U took ~45 s per face instead of ~0.5 s.
 deepface>=0.0.93
 tf-keras>=2.16.0
 

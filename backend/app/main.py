@@ -85,6 +85,15 @@ async def lifespan(app: FastAPI):
 
     asyncio.create_task(_preload_speaker_model())
 
+    # Same for ArcFace (TensorFlow load + model build, ~10 s), so the first face
+    # check doesn't stall. Without deepface installed this just logs "unavailable".
+    async def _preload_face_model():
+        from app.core import arcface
+        ok = await asyncio.to_thread(arcface.is_available)
+        print(f"[Face] ArcFace {'ready' if ok else 'unavailable (using face-api.js descriptors)'}")
+
+    asyncio.create_task(_preload_face_model())
+
     yield
 
     # ── Shutdown ─────────────────────────────────────────────────────────────

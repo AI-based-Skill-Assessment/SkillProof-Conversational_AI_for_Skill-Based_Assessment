@@ -32,13 +32,16 @@ def compute_min_face_distance(live_data, reg_data) -> float:
     if not live_data or not reg_data:
         return 1.0
 
-    # Extract all live 128D vectors
+    # Extract all live face-api.js 128D vectors. ArcFace 512D vectors stored in the
+    # same template list are skipped here (they used to be cut to their first 128
+    # numbers and compared as if they were face-api descriptors); see app/core/face_match.py.
     live_vectors = []
     def _extract_vectors(item, acc):
         if not item: return
         if isinstance(item, list) and len(item) > 0:
-            if isinstance(item[0], (int, float)) and len(item) >= 64:
-                acc.append([float(x) for x in item[:128]])
+            if isinstance(item[0], (int, float)):
+                if 64 <= len(item) <= 128:
+                    acc.append([float(x) for x in item])
             else:
                 for sub in item:
                     _extract_vectors(sub, acc)
@@ -337,10 +340,13 @@ async def record_interview_verification(
     session_id: UUID,
     face_embedding: Optional[List[float]],
     voice_embedding: Optional[List[float]],
+    face_arcface: Optional[List[float]] = None,
 ) -> Tuple[bool, bool, float, float, BiometricProfile]:
     """
     Dedicated continuous live interview verification (InterviewSession.jsx).
     Returns (face_match, voice_match, face_conf, voice_conf, updated_profile).
+    face_arcface: server-side ArcFace embedding of the same frame (when available);
+    used instead of the face-api descriptor if the registered template has ArcFace.
     """
     profile = await get_profile(db, session_id)
     if not profile:
@@ -371,41 +377,34 @@ async def record_interview_verification(
     any_mismatch = False   # True when this call starts a new mismatch incident
 
     # ── Face check ───────────────────────────────────────────────────────────
-    if face_embedding:
+    if face_embedding or face_arcface:
+        from app.core.face_match import has_arcface
         registered_emb = profile.face_embedding
-        if not registered_emb:
+        # No template yet, or an ArcFace probe but the session copied the owner's
+        # template before they re-registered with ArcFace: use the owner's current one.
+        if not registered_emb or (face_arcface and not has_arcface(registered_emb)):
             from app.repositories import session_repo, user_repo
             session_obj = await session_repo.get_session(db, session_id)
             if session_obj and session_obj.owner_id:
                 owner = await user_repo.get_user_by_id(db, session_obj.owner_id)
-                if owner and owner.face_embedding:
+                if owner and owner.face_embedding and (not registered_emb or has_arcface(owner.face_embedding)):
                     registered_emb = owner.face_embedding
                     profile.face_embedding = owner.face_embedding
                     profile.face_registered = True
 
-        print(f"🔥 [BIOMETRIC BACKEND VERIFY] registered_emb exists: {bool(registered_emb)}, live len: {len(face_embedding) if face_embedding else 0}")
         if registered_emb:
-            # Multi-pose L2 distance evaluation
-            dist = compute_min_face_distance(face_embedding, registered_emb)
-            
-            # Strict calibrated face-api.js Euclidean distance threshold: dist < 0.48
-            # Matches identical candidate while strictly blocking different people/friends (dist >= 0.48).
-            face_match = dist < 0.48
-            if face_match:
-                # Dynamic percentage calculation based on actual L2 Euclidean distance:
-                match_pct = round(max(65, min(99, (1.0 - (dist / 0.70)) * 100)))
-                face_conf = round(match_pct / 100.0, 4)
-            else:
-                # Dynamic percentage calculation for real mismatch / different person:
-                match_pct = round(max(10, min(45, (1.0 - dist) * 100)))
-                face_conf = round(match_pct / 100.0, 4)
-            print(f"🔥 [BIOMETRIC 3-POSE MATCH] Min L2 dist: {dist:.4f}, match_pct: {match_pct}%, face_match: {face_match}")
+            # ArcFace when both sides have it, else the face-api.js rule (app/core/face_match.py)
+            from app.core.face_match import compare
+            cmp = compare(registered_emb, live_faceapi=face_embedding, live_arcface=face_arcface)
+            face_match, face_conf = cmp.match, cmp.confidence
+            print(f"[Face check] method={cmp.method} score={cmp.score} match={cmp.match}")
         else:
             print("⚠️ [BIOMETRIC BACKEND WARNING] No registered face embedding found for candidate!")
             face_match = False
             face_conf = 0.15
 
-        if _apply_check(profile, "face", face_match):
+        # None = no comparable template (e.g. different model): not a mismatch
+        if face_match is not None and _apply_check(profile, "face", face_match):
             any_mismatch = True
             reasons = list(profile.flag_reasons or [])
             face_msg = "Face mismatch: The person on camera does not match the registered candidate."

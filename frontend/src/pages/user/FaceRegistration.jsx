@@ -6,6 +6,7 @@ import client from '../../core/api/client';
 import Button from '../../components/common/Button';
 import ROUTES from '../../core/routes';
 import { FACE_QUALITY, frameQuality } from '../../utils/faceQuality';
+import { faceCrop } from '../../utils/faceCrop';
 import '../../styles/pages/biometrics-premium.css';
 
 export default function FaceRegistration() {
@@ -35,6 +36,7 @@ export default function FaceRegistration() {
   const streamRef = useRef(null);
   const loopActiveRef = useRef(false);
   const autoCaptureHoldRef = useRef(0);
+  const poseCropsRef = useRef([]);
   const captureStepRef = useRef(1);
   const capturedPosesRef = useRef([]);
 
@@ -245,7 +247,8 @@ export default function FaceRegistration() {
             autoCaptureHoldRef.current += 1;
             if (autoCaptureHoldRef.current >= 8) { // ~800ms steady hold
               autoCaptureHoldRef.current = 0;
-              await autoCaptureCurrentPose(det.descriptor);
+              // Face crop + landmarks of the same frame for the server's ArcFace template
+              await autoCaptureCurrentPose(det.descriptor, faceCrop(video, det));
             }
           } else {
             autoCaptureHoldRef.current = Math.max(0, autoCaptureHoldRef.current - 1);
@@ -280,7 +283,7 @@ export default function FaceRegistration() {
     }
   }
 
-  async function autoCaptureCurrentPose(descriptorObj) {
+  async function autoCaptureCurrentPose(descriptorObj, crop) {
     const currentStep = captureStepRef.current;
     const poseVector = Array.from(descriptorObj);
 
@@ -302,6 +305,7 @@ export default function FaceRegistration() {
     const updatedPoses = [...capturedPosesRef.current, poseVector];
     capturedPosesRef.current = updatedPoses;
     setCapturedPoses(updatedPoses);
+    if (crop) poseCropsRef.current = [...poseCropsRef.current, crop];
 
     if (currentStep === 1) {
       setCaptureStep(2);
@@ -329,8 +333,10 @@ export default function FaceRegistration() {
       try {
         await client.post('/biometric/register', {
           session_id: user?.id || user?.user_id,
-          face_embedding: updatedPoses // Array of 3 128D pose vectors [front, left, right]
-        });
+          face_embedding: updatedPoses, // Array of 3 128D pose vectors [front, left, right]
+          // Same 3 poses as small crops: the server adds ArcFace templates when available
+          face_crops: poseCropsRef.current.length ? poseCropsRef.current.slice(0, 3) : undefined,
+        }, { timeout: 30000 });
 
         if (updateUserCache) {
           updateUserCache({
@@ -376,6 +382,8 @@ export default function FaceRegistration() {
     setAutoCaptureActive(false);
     setCaptureStep(1);
     setCapturedPoses([]);
+    capturedPosesRef.current = [];
+    poseCropsRef.current = [];
     setProgress(0);
     setStatusMessage('Click "Start Automated Face Scan" to begin multi-pose face registration.');
     setStatusClass('');
