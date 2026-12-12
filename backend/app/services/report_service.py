@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories import session_repo, score_repo, document_repo, biometric_repo
 from app.services.credential_service import CredentialService
+from app.ai_engine import speech_metrics
 
 class ReportService:
     def __init__(self) -> None:
@@ -159,6 +160,8 @@ class ReportService:
             "strengths": strengths,
             "improvements": improvements,
             "answer_feedback": answer_feedback,
+            # Delivery (pace, fillers, pauses) for spoken answers; never part of the skill score
+            "communication": speech_metrics.summarise(session.interview.transcript if session.interview else []),
             "detailed_scores": scores_list,
             "transcript": session.interview.transcript if session.interview else []
         }

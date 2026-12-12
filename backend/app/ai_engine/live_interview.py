@@ -29,7 +29,11 @@ from uuid import UUID
 
 SAMPLE_RATE = 16000
 VAD_STOP_SECS = 0.8          # silence before VAD reports "stopped speaking"
-TURN_END_SECS = 1.6          # extra silence after that before the answer counts as finished
+# Extra silence after that before the answer counts as finished. 1.6 s (2.4 s in
+# total) split answers whenever a candidate paused to think: the pilot transcripts
+# have answers that start mid-sentence ("and I think I'm just testing..."), and the
+# rest of the answer was lost. 2.7 s (3.5 s in total) lets people think mid-answer.
+TURN_END_SECS = 2.7
 PRE_ROLL_SECS = 0.5          # audio kept from before VAD fired, so the first word isn't clipped
 MIN_ANSWER_SECS = 1.0        # shorter segments (coughs, "uh") are ignored
 MAX_ANSWER_SECS = 180        # hard cap per answer
@@ -64,7 +68,14 @@ async def process_answer_audio(session_id: UUID, wav: bytes, language: str) -> d
     from app.database import async_session_factory
 
     async def _transcribe():
-        return await multilingual.transcribe_answer(wav, "answer.wav", language)
+        skills = None
+        try:
+            from app.controllers.voice_interview import session_skills_for_stt
+            async with async_session_factory() as db:
+                skills = await session_skills_for_stt(db, session_id)   # offer endpoint already checked access
+        except Exception:
+            pass
+        return await multilingual.transcribe_answer(wav, "answer.wav", language, skills=skills)
 
     async def _voice():
         try:
@@ -81,8 +92,11 @@ async def process_answer_audio(session_id: UUID, wav: bytes, language: str) -> d
     stt, voice = await asyncio.gather(_transcribe(), _voice())
     if not stt or not stt.get("text"):
         return {"type": "no_speech", "voice": voice}
-    return {"type": "answer", "text": stt["text"], "original": stt.get("original"),
-            "language": stt.get("language"), "translated": stt.get("translated", False), "voice": voice}
+    msg = {"type": "answer", "text": stt["text"], "original": stt.get("original"),
+           "language": stt.get("language"), "translated": stt.get("translated", False), "voice": voice}
+    if stt.get("speech"):
+        msg["speech"] = stt["speech"]
+    return msg
 
 
 def build_answer_segmenter(connection, session_id: UUID, language: str):

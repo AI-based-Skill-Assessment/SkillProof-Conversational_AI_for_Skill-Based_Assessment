@@ -1150,6 +1150,7 @@ export default function InterviewSession() {
         const formData = new FormData();
         formData.append('audio', audioBlob, 'answer.webm');
         formData.append('language', answerLangRef.current);
+        formData.append('session_id', id);   // the assessed skills become Whisper's vocabulary hint
 
         const sttRes = await client.post('/interview/transcribe', formData, {
           timeout: 30000,
@@ -1157,9 +1158,10 @@ export default function InterviewSession() {
 
         if (sttRes.data && sttRes.data.text) {
           transcribedText = sttRes.data.text.trim();
-          if (sttRes.data.original) {
-            sttExtra = { original: sttRes.data.original, language: sttRes.data.language || 'ta-en' };
-          }
+          sttExtra = {
+            ...(sttRes.data.original ? { original: sttRes.data.original, language: sttRes.data.language || 'ta-en' } : {}),
+            ...(sttRes.data.speech ? { speech: sttRes.data.speech } : {}),
+          };
         }
       } catch (sttErr) {
         console.warn('Backend transcription failed, falling back to client-side Web Speech API:', sttErr);
@@ -1534,6 +1536,7 @@ export default function InterviewSession() {
         type: 'answer',
         text: msgText,
         ...(extra?.original ? { original: extra.original, language: extra.language } : {}),
+        ...(extra?.speech ? { speech: extra.speech } : {}),
       }));
     } else if (terminatedReason) {
       toastRef.current.error('Interview closed', terminatedReason);
@@ -1556,7 +1559,10 @@ export default function InterviewSession() {
       setIsTranscribing(false);
       if (msg.voice) applyVoiceResult(msg.voice);
       triggerVisionAICheck();
-      handleSendTextWithMsg(msg.text, msg.original ? { original: msg.original, language: msg.language || 'ta-en' } : null);
+      handleSendTextWithMsg(msg.text, {
+        ...(msg.original ? { original: msg.original, language: msg.language || 'ta-en' } : {}),
+        ...(msg.speech ? { speech: msg.speech } : {}),
+      });
     } else if (msg.type === 'no_speech') {
       setIsTranscribing(false);
       toastRef.current.warning('No speech detected', 'Please answer again, a little louder.');

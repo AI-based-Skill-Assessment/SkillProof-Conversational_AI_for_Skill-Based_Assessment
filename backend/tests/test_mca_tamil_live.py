@@ -79,6 +79,11 @@ class FakeGroq:
 
     async def transcribe_audio_detailed(self, audio, filename="a.webm", language=None, prompt=None):
         self.calls.append(("detailed", language, bool(prompt)))
+        self.last_prompt = prompt
+        if language == "en":
+            return {"text": "Um, I used React.", "language": "english", "duration": 6.5,
+                    "segments": [{"start": 0.2, "end": 2.0, "text": "Um,", "avg_logprob": -0.2},
+                                 {"start": 4.5, "end": 6.4, "text": "I used React.", "avg_logprob": -0.3}]}
         return {"text": self.transcript, "language": self.language}
 
     async def chat_completion(self, messages, **kw):
@@ -88,12 +93,17 @@ class FakeGroq:
         return f"<think>reasoning</think>{self.translation}"
 
 
-def test_english_mode_is_unchanged(monkeypatch):
+def test_english_mode_uses_skill_vocabulary_and_measures_delivery(monkeypatch):
     g = FakeGroq()
     monkeypatch.setattr(multilingual, "groq_client", g)
-    r = run(multilingual.transcribe_answer(b"x", "a.webm", "en"))
-    assert r == {"text": "I used React.", "original": None, "language": "english", "mode": "en", "translated": False}
-    assert g.calls == ["en"]
+    r = run(multilingual.transcribe_answer(b"x", "a.webm", "en", skills=["FastAPI", "Python"]))
+    assert {k: r[k] for k in ("text", "original", "language", "mode", "translated")} == {
+        "text": "Um, I used React.", "original": None, "language": "english", "mode": "en", "translated": False}
+    assert g.calls == [("detailed", "en", True)]           # English forced, vocabulary prompt sent
+    assert "FastAPI" in g.last_prompt and "Pydantic" in g.last_prompt   # related terms for FastAPI
+    sp = r["speech"]
+    assert sp["fillers"] == 1 and sp["long_pauses"] == 1 and sp["unclear"] is False
+    assert sp["wpm"] == round(4 / 6.2 * 60)
 
 
 def test_tamil_english_is_translated_and_original_kept(monkeypatch):
@@ -166,7 +176,7 @@ def test_answer_message_combines_transcript_and_voice_check(monkeypatch):
     import app.controllers.biometric as B
     from app.core import speaker_embedding as SE
 
-    async def fake_transcribe(audio, filename, mode):
+    async def fake_transcribe(audio, filename, mode, skills=None):
         return {"text": "I used React.", "original": "naan React use pannen", "language": "tamil", "translated": True}
 
     async def fake_verify(db, session_id, emb):
@@ -191,16 +201,26 @@ def test_answer_message_combines_transcript_and_voice_check(monkeypatch):
 def test_answer_survives_a_failed_voice_check(monkeypatch):
     from app.core import speaker_embedding as SE
 
-    async def fake_transcribe(audio, filename, mode):
-        return {"text": "hello there", "original": None, "language": "english", "translated": False}
+    async def fake_transcribe(audio, filename, mode, skills=None):
+        return {"text": "hello there", "original": None, "language": "english", "translated": False,
+                "speech": {"words": 2, "fillers": 0}}
 
     def boom(b):
         raise SE.SpeakerModelUnavailable("no model")
 
+    class NoDb:                      # the skills lookup must never reach the real database
+        async def __aenter__(self):
+            raise RuntimeError("no database in tests")
+
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr("app.database.async_session_factory", lambda: NoDb())
     monkeypatch.setattr(multilingual, "transcribe_answer", fake_transcribe)
     monkeypatch.setattr(SE, "embed_wav_bytes", boom)
     msg = run(live_interview.process_answer_audio(uuid.uuid4(), b"wav", "en"))
     assert msg["type"] == "answer" and msg["text"] == "hello there" and msg["voice"]["voice_match"] is None
+    assert msg["speech"] == {"words": 2, "fillers": 0}          # delivery metrics reach the browser
 
 
 def test_live_offer_requires_login(client):

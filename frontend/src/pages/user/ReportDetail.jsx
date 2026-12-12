@@ -15,6 +15,45 @@ import { NeuralOrbitLoader } from '../../components/common/LoadingAnimations';
 import ROUTES from '../../core/routes';
 import '../../styles/pages/portal.css';
 
+const FLUENCY_LABEL = { fluent: 'Fluent', 'mostly fluent': 'Mostly fluent', hesitant: 'Hesitant' };
+const PACE_LABEL = { slow: 'Slow', steady: 'Steady', fast: 'Fast' };
+
+// Delivery of the spoken answers (pace, fillers, pauses). Shown next to the
+// skill scores, never part of them.
+function CommunicationCard({ data }) {
+  const stats = [
+    { label: 'Fluency', value: FLUENCY_LABEL[data.fluency] || '—' },
+    { label: 'Speaking pace', value: data.wpm != null ? `${data.wpm} wpm` : '—', hint: PACE_LABEL[data.pace] },
+    { label: 'Filler words', value: `${data.filler_rate ?? 0} / 100 words` },
+    { label: 'Long pauses', value: data.long_pauses_per_min != null ? `${data.long_pauses_per_min} / min` : '—' },
+  ];
+  return (
+    <Card>
+      <CardHeader><CardTitle>Communication</CardTitle></CardHeader>
+      <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="report-comm-grid">
+          {stats.map(s => (
+            <div key={s.label} className="report-comm-stat">
+              <div className="report-comm-stat__label">{s.label}</div>
+              <div className="report-comm-stat__value">{s.value}</div>
+              {s.hint && <div className="report-comm-stat__hint">{s.hint}</div>}
+            </div>
+          ))}
+        </div>
+        {data.notes?.length > 0 && (
+          <ul style={{ margin: 0, paddingLeft: 20, listStyleType: 'disc', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {data.notes.map(n => <li key={n} style={{ fontSize: 14, lineHeight: 1.5 }}>{n}</li>)}
+          </ul>
+        )}
+        <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: 0 }}>
+          From {data.spoken_answers} spoken answer{data.spoken_answers === 1 ? '' : 's'} ({data.speaking_minutes} min).
+          Measured from the audio; describes delivery only, not accent or grammar, and is not part of the skill score.
+        </p>
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function ReportDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -127,6 +166,7 @@ export default function ReportDetail() {
               reasoning: d.llm_reasoning,
             })),
             answer_feedback: scoreData?.answer_feedback || s.interview?.skill_context?.answer_feedback || [],
+            communication: scoreData?.communication || null,
             simulated: Boolean(s.interview?.skill_context?.simulated)
           });
           setIsDemo(false);
@@ -362,6 +402,8 @@ export default function ReportDetail() {
               </CardBody>
             </Card>
           </div>
+
+          {report.communication && <CommunicationCard data={report.communication} />}
 
           {/* Answer-by-answer feedback — screen only */}
           {report.answer_feedback.length > 0 && (

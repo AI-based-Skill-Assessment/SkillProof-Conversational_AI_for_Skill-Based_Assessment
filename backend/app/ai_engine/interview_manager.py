@@ -64,11 +64,22 @@ class InterviewManager:
     # Fixed question builders                                               #
     # ------------------------------------------------------------------ #
     @staticmethod
-    def _q1_text() -> str:
+    def _skill_list(skills=None) -> str:
+        skills = [s for s in (skills or []) if s]
+        if not skills:
+            return ""
+        return ", ".join(skills[:-1]) + f" and {skills[-1]}" if len(skills) > 1 else skills[0]
+
+    @classmethod
+    def _q1_text(cls, skills=None) -> str:
+        topic = cls._skill_list(skills)
+        about = f" on {topic}" if topic else ""
         return (
-            "Hi, welcome to your SkillProof interview! It's nice to meet you. "
-            "This is just a friendly conversation about your skills, so take your time. "
-            "To start, could you tell me a little about yourself and your background?"
+            f"Hello, and welcome to your SkillProof technical interview{about}. "
+            f"I will ask you between five and seven questions, and the interview takes about ten to fifteen minutes. "
+            f"Please answer in your own words, and feel free to take a moment to think before you answer. "
+            f"To begin, please introduce yourself briefly: your education or current role, "
+            f"and your experience{(' with ' + topic) if topic else ' so far'}."
         )
 
     @staticmethod
@@ -80,25 +91,24 @@ class InterviewManager:
             if skills and (role or "").strip().lower() != ", ".join(skills).lower():
                 # e.g. placement drives: role "Graduate Engineer Trainee", skills [Python, SQL].
                 # Ask about the skills, not "a project where you used Graduate Engineer Trainee".
-                skill_list = ", ".join(skills[:-1]) + f" and {skills[-1]}" if len(skills) > 1 else skills[0]
+                skill_list = InterviewManager._skill_list(skills)
                 role_part = f" for the {role.strip()} role" if (role or "").strip() else ""
                 return (
-                    f"Thanks for sharing that! This assessment{role_part} covers {skill_list}. "
-                    f"Could you walk me through a project or task where you used {skills[0]}? "
-                    f"What exactly did you build, and what was your part in it?"
+                    f"Thank you. This assessment{role_part} covers {skill_list}. "
+                    f"Please describe a project or task where you used {skills[0]}: "
+                    f"what problem it solved, what you built, and what your own part in it was."
                 )
             skill_str = role or "the skill you are being assessed on"
             return (
-                f"Thanks for sharing that! This assessment is for {skill_str}. "
-                f"Could you walk me through a project or task where you used {skill_str}? "
-                f"What exactly did you build, and what was your part in it?"
+                f"Thank you. This assessment is for {skill_str}. "
+                f"Please describe a project or task where you used {skill_str}: "
+                f"what problem it solved, what you built, and what your own part in it was."
             )
         role_str    = role    or "your internship role"
         company_str = company or "your organisation"
         return (
-            f"Thanks for sharing that! Could you walk me through what you learned "
-            f"during your {role_str} internship at {company_str}? "
-            f"What specific projects or tasks did you work on?"
+            f"Thank you. Please describe the work you did during your {role_str} internship at {company_str}: "
+            f"the main project or tasks, the tools you used, and what you learned from them."
         )
 
     # ------------------------------------------------------------------ #
@@ -134,7 +144,7 @@ class InterviewManager:
             "ai_question_count": 0   # counts only AI-generated follow-ups (Q3+)
         })
 
-        q1 = self._q1_text()
+        q1 = self._q1_text(skills)
         history = [{"role": "assistant", "content": q1, "timestamp": datetime.utcnow().isoformat()}]
         await self.save_history(session_id, history)
         return q1
@@ -149,6 +159,7 @@ class InterviewManager:
         company: str = "",
         original_text: Optional[str] = None,
         answer_language: Optional[str] = None,
+        speech: Optional[Dict[str, Any]] = None,
     ) -> Tuple[str, bool]:
         """
         Drives the interview forward:
@@ -185,6 +196,8 @@ class InterviewManager:
         if original_text and original_text != candidate_message:
             entry["original"] = original_text
             entry["language"] = answer_language or "ta-en"
+        if speech:
+            entry["speech"] = speech     # delivery metrics; never used for the skill score
         history.append(entry)
 
         # Count assistant messages already sent (= questions asked so far)
@@ -201,7 +214,7 @@ class InterviewManager:
         # ---- HARD CEILING: max questions reached ---- #
         if questions_asked >= _MAX_QUESTIONS:
             closing = (
-                "Thank you so much for your time! That concludes your SkillProof interview. Your responses are now being evaluated."
+                "Thank you for your time. That concludes your SkillProof interview. Your responses are now being evaluated."
             )
             history.append({"role": "assistant", "content": closing, "timestamp": datetime.utcnow().isoformat(),
                             "source": "fixed", "gen_ms": 0})

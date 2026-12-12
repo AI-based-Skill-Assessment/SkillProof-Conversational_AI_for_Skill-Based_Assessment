@@ -38,11 +38,33 @@ groq_client = GroqClient()
 # POST /api/v1/interview/transcribe  — Server-side Speech-to-Text
 # ═══════════════════════════════════════════════════════════════════════════════
 
+async def session_skills_for_stt(db: AsyncSession, session_id, current_user=None) -> Optional[list]:
+    """The session's assessed skills (Whisper's vocabulary hint), or None.
+    Never fails a transcription: a bad id or a session the user can't access gives None."""
+    if not session_id:
+        return None
+    try:
+        from app.security.deps import ensure_session_access
+        sid = session_id if isinstance(session_id, UUID) else UUID(str(session_id))
+        if current_user is not None:
+            await ensure_session_access(db, sid, current_user)
+        s = await session_repo.get_session(db, sid)
+        if not s:
+            return None
+        skills = list(s.extracted_skills or [])
+        role = (s.extracted_role or "").strip()
+        return skills or ([role] if role else None)
+    except Exception:
+        return None
+
+
 @router.post("/interview/transcribe")
 async def transcribe_audio(
     audio: UploadFile = File(...),
     language: str = Form("en"),
+    session_id: Optional[str] = Form(None),
     current_user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Transcribe uploaded audio using Groq Whisper API.
 
@@ -66,7 +88,8 @@ async def transcribe_audio(
             )
 
         filename = audio.filename or "audio.webm"
-        result = await multilingual.transcribe_answer(audio_bytes, filename, language)
+        skills = await session_skills_for_stt(db, session_id, current_user)
+        result = await multilingual.transcribe_answer(audio_bytes, filename, language, skills=skills)
 
         if result and result.get("text"):
             return result
@@ -277,6 +300,9 @@ async def realtime_interview_ws(
                     # Tamil-English answers arrive translated; keep what was said for review
                     original_text = (msg.get("original") or "").strip()[:4000] or None
                     answer_language = (msg.get("language") or "").strip()[:20] or None
+                    # Delivery metrics measured by the transcription endpoint (spoken answers only)
+                    from app.ai_engine.speech_metrics import sanitise
+                    speech = sanitise(msg.get("speech"))
 
                     ai_response, is_complete = await interview_manager.process_turn(
                         session_id,
@@ -287,6 +313,7 @@ async def realtime_interview_ws(
                         company=cand_company,
                         original_text=original_text,
                         answer_language=answer_language,
+                        speech=speech,
                     )
 
                     # Persist chat history

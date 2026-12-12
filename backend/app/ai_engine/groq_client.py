@@ -119,11 +119,14 @@ class GroqClient:
         Whisper transcription that also returns the detected language.
         language=None lets Whisper detect it (needed for code-mixed speech);
         prompt is an example of the expected style/spelling.
-        Returns {"text": ..., "language": ...} or None on failure.
+        Returns {"text", "language", "duration", "segments"} or None on failure;
+        segments are [{"start", "end", "text", "avg_logprob"}] (used for the
+        delivery metrics in speech_metrics.py).
         """
         if not self.enabled or not self.client:
             return None
-        kwargs: Dict[str, Any] = {"model": "whisper-large-v3", "response_format": "verbose_json"}
+        kwargs: Dict[str, Any] = {"model": "whisper-large-v3", "response_format": "verbose_json",
+                                  "temperature": 0.0}
         if language:
             kwargs["language"] = language
         if prompt:
@@ -134,10 +137,15 @@ class GroqClient:
                 None,
                 lambda: self.client.audio.transcriptions.create(file=(filename, audio_bytes), **kwargs),
             )
-            text = getattr(response, "text", None) or (response.get("text") if isinstance(response, dict) else None)
-            lang = getattr(response, "language", None) or (response.get("language") if isinstance(response, dict) else None)
-            text = (text or "").strip()
-            return {"text": text, "language": lang} if text else None
+            data = response if isinstance(response, dict) else (
+                response.to_dict() if hasattr(response, "to_dict") else vars(response))
+            text = (data.get("text") or "").strip()
+            segments = [
+                {k: s.get(k) for k in ("start", "end", "text", "avg_logprob", "no_speech_prob")}
+                for s in (data.get("segments") or []) if isinstance(s, dict)
+            ]
+            return {"text": text, "language": data.get("language"), "duration": data.get("duration"),
+                    "segments": segments} if text else None
         except Exception as e:
             print(f"[GroqClient] Transcription error: {e}")
             return None
