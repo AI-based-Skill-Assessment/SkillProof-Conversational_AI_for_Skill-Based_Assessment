@@ -5,10 +5,13 @@ The browser streams the microphone to the server over WebRTC (Pipecat
 SmallWebRTCTransport). Silero VAD detects speech; when the candidate has been
 silent for TURN_END_SECS the answer is complete, and the server
 
-1. transcribes it (Whisper large-v3, English or Tamil-English, see multilingual.py),
-2. checks the speaker against the registered voice (ECAPA-TDNN) and records
-   the result exactly like the per-answer voice check of the normal mode,
-3. sends {"type": "answer", ...} to the browser over the WebRTC data channel.
+1. transcribes it (Whisper large-v3, English or Tamil-English, see multilingual.py)
+   and sends {"type": "answer", ...} to the browser over the WebRTC data channel
+   at once, so the interview moves on without waiting for step 2,
+2. then checks the speaker against the registered voice (ECAPA-TDNN), records
+   the result exactly like the per-answer voice check of the normal mode, and
+   sends it as {"type": "voice", ...}. The voice model takes ~0.3 s per second
+   of audio on CPU, so it only looks at the first VOICE_MAX_SECS of the answer.
 
 The browser then submits the answer on the interview WebSocket, so the
 question flow, transcript, proctoring and scoring are the same code path as
@@ -37,6 +40,8 @@ TURN_END_SECS = 2.7
 PRE_ROLL_SECS = 0.5          # audio kept from before VAD fired, so the first word isn't clipped
 MIN_ANSWER_SECS = 1.0        # shorter segments (coughs, "uh") are ignored
 MAX_ANSWER_SECS = 180        # hard cap per answer
+VOICE_MAX_SECS = 20          # audio used for the speaker check (plenty for ECAPA)
+TRANSCRIBE_TIMEOUT_SECS = 45 # never stay "busy" (deaf to new answers) on a stuck transcription
 STUN_SERVERS = ["stun:stun.l.google.com:19302"]
 
 
@@ -60,42 +65,51 @@ def pcm16_to_wav(pcm: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
     return buf.getvalue()
 
 
-async def process_answer_audio(session_id: UUID, wav: bytes, language: str) -> dict:
-    """Transcribe one answer and run the voice check. Returns the message for the browser."""
+async def transcribe_answer_audio(session_id: UUID, wav: bytes, language: str) -> dict:
+    """Transcribe one answer. Returns the "answer" (or "no_speech") message for the browser."""
     from app.ai_engine import multilingual
+    from app.database import async_session_factory
+
+    skills = None
+    try:
+        from app.controllers.voice_interview import session_skills_for_stt
+        async with async_session_factory() as db:
+            skills = await session_skills_for_stt(db, session_id)   # offer endpoint already checked access
+    except Exception:
+        pass
+    stt = await multilingual.transcribe_answer(wav, "answer.wav", language, skills=skills)
+    if not stt or not stt.get("text"):
+        return {"type": "no_speech"}
+    msg = {"type": "answer", "text": stt["text"], "original": stt.get("original"),
+           "language": stt.get("language"), "translated": stt.get("translated", False)}
+    if stt.get("speech"):
+        msg["speech"] = stt["speech"]
+    return msg
+
+
+async def check_answer_voice(session_id: UUID, wav: bytes) -> dict:
+    """Speaker check for one answer. Never raises: a failed check must not lose the answer."""
     from app.controllers.biometric import verify_session_voice
     from app.core import speaker_embedding as SE
     from app.database import async_session_factory
 
-    async def _transcribe():
-        skills = None
-        try:
-            from app.controllers.voice_interview import session_skills_for_stt
-            async with async_session_factory() as db:
-                skills = await session_skills_for_stt(db, session_id)   # offer endpoint already checked access
-        except Exception:
-            pass
-        return await multilingual.transcribe_answer(wav, "answer.wav", language, skills=skills)
+    try:
+        emb = await asyncio.to_thread(SE.embed_wav_bytes, wav)
+    except Exception as e:  # model missing, audio too short, ...
+        return {"voice_match": None, "error": str(e)}
+    try:
+        async with async_session_factory() as db:
+            return await verify_session_voice(db, session_id, emb)
+    except Exception as e:
+        print(f"[Live] Voice check failed: {e}")
+        return {"voice_match": None, "error": "voice check unavailable"}
 
-    async def _voice():
-        try:
-            emb = await asyncio.to_thread(SE.embed_wav_bytes, wav)
-        except Exception as e:  # model missing, audio too short, ...
-            return {"voice_match": None, "error": str(e)}
-        try:
-            async with async_session_factory() as db:
-                return await verify_session_voice(db, session_id, emb)
-        except Exception as e:  # never lose the answer because the voice check failed
-            print(f"[Live] Voice check failed: {e}")
-            return {"voice_match": None, "error": "voice check unavailable"}
 
-    stt, voice = await asyncio.gather(_transcribe(), _voice())
-    if not stt or not stt.get("text"):
-        return {"type": "no_speech", "voice": voice}
-    msg = {"type": "answer", "text": stt["text"], "original": stt.get("original"),
-           "language": stt.get("language"), "translated": stt.get("translated", False), "voice": voice}
-    if stt.get("speech"):
-        msg["speech"] = stt["speech"]
+async def process_answer_audio(session_id: UUID, wav: bytes, language: str) -> dict:
+    """Transcript and voice check together in one message (the live segmenter sends them separately)."""
+    msg, voice = await asyncio.gather(transcribe_answer_audio(session_id, wav, language),
+                                      check_answer_voice(session_id, wav))
+    msg["voice"] = voice
     return msg
 
 
@@ -115,6 +129,7 @@ def build_answer_segmenter(connection, session_id: UUID, language: str):
             self.pre_roll = deque()
             self.pre_roll_bytes = 0
             self.finish_task: Optional[asyncio.Task] = None
+            self.voice_task: Optional[asyncio.Task] = None
             self.busy = False
             self.language = language
             self.rate = SAMPLE_RATE      # actual input sample rate, taken from the frames
@@ -151,17 +166,37 @@ def build_answer_segmenter(connection, session_id: UUID, language: str):
                 return
             self.busy = True
             self.send({"type": "processing", "seconds": round(secs, 1)})
+            print(f"[Live] {session_id}: answer of {secs:.1f} s captured, transcribing")
             t0 = time.perf_counter()
+            msg = None
             try:
-                msg = await process_answer_audio(session_id, pcm16_to_wav(pcm, rate), self.language)
+                msg = await asyncio.wait_for(
+                    transcribe_answer_audio(session_id, pcm16_to_wav(pcm, rate), self.language),
+                    TRANSCRIBE_TIMEOUT_SECS)
                 msg["latency_ms"] = int((time.perf_counter() - t0) * 1000)
                 msg["seconds"] = round(secs, 1)
                 self.send(msg)
+                print(f"[Live] {session_id}: sent '{msg['type']}' after {msg['latency_ms']} ms"
+                      + (f": {msg.get('text', '')[:60]!r}" if msg["type"] == "answer" else ""))
+            except asyncio.TimeoutError:
+                print(f"[Live] {session_id}: transcription timed out after {TRANSCRIBE_TIMEOUT_SECS} s")
+                self.send({"type": "error", "message": "Transcription took too long. Please repeat your answer."})
             except Exception as e:
                 print(f"[Live] Answer processing failed: {e}")
                 self.send({"type": "error", "message": "Could not process that answer. Please repeat it."})
             finally:
                 self.busy = False
+            if msg and msg.get("type") == "answer":
+                # Voice check after the answer is on its way, so it never delays the interview
+                voice_pcm = pcm[: int(VOICE_MAX_SECS * rate) * 2]
+                self.voice_task = asyncio.create_task(self._send_voice(pcm16_to_wav(voice_pcm, rate)))
+
+        async def _send_voice(self, wav: bytes):
+            t0 = time.perf_counter()
+            voice = await check_answer_voice(session_id, wav)
+            self.send({"type": "voice", "voice": voice})
+            print(f"[Live] {session_id}: voice check sent after {time.perf_counter() - t0:.1f} s "
+                  f"(match={voice.get('voice_match')})")
 
         async def process_frame(self, frame: Frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -178,6 +213,8 @@ def build_answer_segmenter(connection, session_id: UUID, language: str):
                     if self.capturing and len(self.buffer) < MAX_ANSWER_SECS * self.rate * 2:
                         self.buffer.extend(frame.audio)
             elif isinstance(frame, VADUserStartedSpeakingFrame):
+                if not self.listening or self.busy:
+                    print(f"[Live] {session_id}: speech ignored (listening={self.listening}, busy={self.busy})")
                 if self.listening and not self.busy:
                     self._cancel_finish()
                     if not self.capturing:

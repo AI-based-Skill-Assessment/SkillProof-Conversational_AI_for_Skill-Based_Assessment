@@ -290,6 +290,7 @@ async def realtime_interview_ws(
                 # Process answer
                 if msg_type == "answer":
                     answer_text = (msg.get("text") or "").strip()
+                    print(f"[Interview] {session_id}: answer received ({len(answer_text)} chars)")
                     if not answer_text:
                         await websocket.send_json({
                             "type": "error",

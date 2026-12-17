@@ -93,7 +93,7 @@ client.interceptors.response.use(
           if (role === 'org') endpoint = '/auth/org/refresh';
           if (role === 'admin') endpoint = '/auth/admin/refresh';
           
-          const res = await axios.post(`/api/v1${endpoint}`, { refresh_token: refreshToken });
+          const res = await axios.post(`/api/v1${endpoint}`, { refresh_token: refreshToken }, { timeout: 15000 });
           const newToken = res.data.access_token;
           
           localStorage.setItem(`skillproof_${role}_access_token`, newToken);

@@ -259,12 +259,16 @@ def test_segmenter_joins_pauses_into_one_answer(monkeypatch):
     monkeypatch.setattr(type(seg).__mro__[1], "process_frame", no_super)
     got = {}
 
-    async def fake_process(session_id, wav, language):
+    async def fake_transcribe(session_id, wav, language):
         with wave.open(io.BytesIO(wav)) as w:
             got["secs"] = w.getnframes() / w.getframerate()
         return {"type": "answer", "text": "ok"}
 
-    monkeypatch.setattr(live_interview, "process_answer_audio", fake_process)
+    async def fake_voice(session_id, wav):
+        return {"voice_match": True}
+
+    monkeypatch.setattr(live_interview, "transcribe_answer_audio", fake_transcribe)
+    monkeypatch.setattr(live_interview, "check_answer_voice", fake_voice)
     monkeypatch.setattr(live_interview, "TURN_END_SECS", 0.05)
     chunk = b"\x00\x01" * 320   # 20 ms at 16 kHz
 
@@ -281,7 +285,7 @@ def test_segmenter_joins_pauses_into_one_answer(monkeypatch):
         await asyncio.sleep(0.2)
 
     run(scenario())
-    assert [m["type"] for m in sent] == ["speaking", "processing", "answer"]
+    assert [m["type"] for m in sent] == ["speaking", "processing", "answer", "voice"]   # answer first
     assert 1.9 <= got["secs"] <= 2.1             # both parts, one answer
 
     sent.clear()

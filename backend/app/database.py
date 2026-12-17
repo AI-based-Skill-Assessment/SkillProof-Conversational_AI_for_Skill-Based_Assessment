@@ -1,3 +1,4 @@
+import os
 from typing import AsyncGenerator
 import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
@@ -11,7 +12,9 @@ Base = declarative_base()
 # SQLAlchemy Async Engine
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=(settings.APP_ENV == "development"),
+    # Printing every SQL statement buried the rest of the log (1,000 lines in
+    # about 2 minutes). Set SQL_ECHO=1 to see the statements again.
+    echo=(settings.APP_ENV == "development" and os.getenv("SQL_ECHO") == "1"),
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,

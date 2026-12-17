@@ -1195,14 +1195,12 @@ export default function InterviewSession() {
       // Voice check uses the same interview identity check as the face check,
       // so mismatches count as proctoring incidents (and are logged for the
       // evaluation study when enabled)
-      try {
-        // The server computes a speaker embedding (ECAPA-TDNN) from this answer's
-        // audio and compares it with the registered voice
-        const data = await uploadVoiceSample(client, audioChunksRef.current, 'verify', id);
-        applyVoiceResult(data);
-      } catch (bioErr) {
-        console.warn('Voice biometric verification ping warning:', bioErr);
-      }
+      // The server computes a speaker embedding (ECAPA-TDNN) from this answer's
+      // audio and compares it with the registered voice. It takes a few seconds
+      // on CPU, so it runs alongside the next question instead of before it.
+      uploadVoiceSample(client, [...audioChunksRef.current], 'verify', id)
+        .then(applyVoiceResult)
+        .catch((bioErr) => console.warn('Voice biometric verification ping warning:', bioErr));
 
       // Always forward the candidate's answer to the AI so the interview flows uninterrupted
       handleSendTextWithMsg(transcribedText, sttExtra);
@@ -1563,6 +1561,9 @@ export default function InterviewSession() {
         ...(msg.original ? { original: msg.original, language: msg.language || 'ta-en' } : {}),
         ...(msg.speech ? { speech: msg.speech } : {}),
       });
+    } else if (msg.type === 'voice') {
+      // Voice-identity result for the last answer; arrives after the answer itself
+      if (msg.voice) applyVoiceResult(msg.voice);
     } else if (msg.type === 'no_speech') {
       setIsTranscribing(false);
       toastRef.current.warning('No speech detected', 'Please answer again, a little louder.');
@@ -1601,8 +1602,22 @@ export default function InterviewSession() {
       ctl?.stop();
       setLiveState('off');
       setLiveHearing(false);
+      // An answer the live connection was still processing will never come
+      // back on this connection, so do not leave the Record button locked
+      setIsTranscribing(false);
     };
   }, [liveMode, id]);
+
+  // Safety net: never stay on "Transcribing..." forever. The Record path gives
+  // up after 30 s on its own; this covers a live-mode reply that never arrives.
+  useEffect(() => {
+    if (!isTranscribing) return undefined;
+    const t = setTimeout(() => {
+      setIsTranscribing(false);
+      toastRef.current.warning('Answer not processed', 'Transcribing took too long. Please answer that question again.');
+    }, 60000);
+    return () => clearTimeout(t);
+  }, [isTranscribing]);
 
   useEffect(() => {
     if (liveState === 'failed' && liveMode) {

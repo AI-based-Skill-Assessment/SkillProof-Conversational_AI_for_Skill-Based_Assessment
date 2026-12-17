@@ -3,7 +3,7 @@
 // transcribes it, checks the voice, and sends the result back on the data channel.
 //
 // Server messages: {type:'ready'} {type:'speaking'} {type:'processing'}
-//                  {type:'answer', text, original, language, voice} {type:'no_speech'} {type:'error', message}
+//                  {type:'answer', text, original, language} {type:'voice', voice} {type:'no_speech'} {type:'error', message}
 // Client messages: {type:'listen', on:boolean} {type:'language', value:'en'|'ta-en'}
 
 const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
