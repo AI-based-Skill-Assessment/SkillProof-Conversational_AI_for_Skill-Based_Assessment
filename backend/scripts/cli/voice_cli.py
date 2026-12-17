@@ -16,7 +16,7 @@ DEPENDENCIES (install once):
 
 USAGE:
   python scripts/cli/voice_cli.py --session <SESSION_UUID>
-  python scripts/cli/voice_cli.py --session <SESSION_UUID> --url ws://127.0.0.1:8000
+  python scripts/cli/voice_cli.py --session <SESSION_UUID> --url ws://127.0.0.1:8001
 
 Press ENTER after each answer to confirm you're done speaking.
 Or let it auto-detect silence after 2.5 seconds.
@@ -279,8 +279,8 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--url", "-u",
-        default="ws://127.0.0.1:8000",
-        help="WebSocket base URL (default: ws://127.0.0.1:8000)"
+        default="ws://127.0.0.1:8001",
+        help="WebSocket base URL (default: ws://127.0.0.1:8001)"
     )
     args = parser.parse_args()
 

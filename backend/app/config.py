@@ -4,7 +4,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "SkillProof"
     APP_ENV: str = "development"
     HOST: str = "0.0.0.0"
-    PORT: int = 8000
+    PORT: int = 8001
 
     # DB URL must be specified (or read from environment)
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/skillproof"

@@ -59,11 +59,11 @@ export default function PublicReportVerify() {
         setLoading(true);
         setError(null);
 
-        // When accessed from a phone/external device via LAN, use the backend directly on port 8000.
+        // When accessed from a phone/external device via LAN, use the backend directly on port 8001.
         // When on localhost (dev laptop), use relative URLs that go through the Vite proxy.
         const isExternalDevice = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
         const apiBase = isExternalDevice
-          ? `${window.location.protocol}//${window.location.hostname}:8000/api/v1`
+          ? `${window.location.protocol}//${window.location.hostname}:8001/api/v1`
           : '/api/v1';
 
         const fetchWithTimeout = (url, timeoutMs = 10000) => {
