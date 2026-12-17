@@ -11,6 +11,11 @@ import { LIVENESS, STEP_INFO, createStepTracker, measureFrame } from '../../util
 import { faceCrop } from '../../utils/faceCrop';
 import '../../styles/pages/portal.css';
 
+// The head-turn liveness step before the interview. Off: the candidate just
+// looks at the camera and the face is matched to the registered profile.
+// Set to true to bring the turn-left / turn-right step back.
+const LIVENESS_ON_CHECK = false;
+
 export default function InterviewCheck() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -186,7 +191,7 @@ export default function InterviewCheck() {
 
         if (det) {
           setFaceDetected(true);
-          setFaceStatus('✓ Face detected. Next you will turn your head left and right, to prove you are a live person and not a photo.');
+          setFaceStatus(LIVENESS_ON_CHECK ? 'Face detected. Next you will turn your head left and right, to prove you are a live person and not a photo.' : 'Face detected. Click "Verify Face" to continue.');
           setFaceStatusClass('success');
 
           if (ctx) {
@@ -294,13 +299,17 @@ export default function InterviewCheck() {
     if (!videoRef.current) return;
     loopActiveRef.current = false;
     setCapturingFace(true);
-    setLiveness({ phase: 'starting', steps: [], index: 0, returnToCentre: false });
-    setFaceStatus('Preparing the liveness check...');
+    if (LIVENESS_ON_CHECK) setLiveness({ phase: 'starting', steps: [], index: 0, returnToCentre: false });
+    setFaceStatus(LIVENESS_ON_CHECK ? 'Preparing the liveness check...' : 'Checking your face...');
     setFaceStatusClass('info');
     const ctx = faceCanvasRef.current?.getContext('2d');
     if (ctx) ctx.clearRect(0, 0, faceCanvasRef.current.width, faceCanvasRef.current.height);
 
     try {
+      if (!LIVENESS_ON_CHECK) {
+        await verifyFaceOnly();
+        return;
+      }
       // 1. Liveness: a random order of actions issued and re-checked by the server
       const { data: challenge } = await client.post('/biometric/liveness/challenge', { session_id: id });
       const firstDescriptor = await detectDescriptor();
@@ -367,6 +376,30 @@ export default function InterviewCheck() {
       setLiveness({ phase: 'idle', steps: [], index: 0, returnToCentre: false });
       setCapturingFace(false);
     }
+  }
+
+  /** Match the face in view against the registered profile, with no liveness step. */
+  async function verifyFaceOnly() {
+    const found = await detectDescriptor(true);
+    if (!found) {
+      throw new Error('No face detected. Please ensure good lighting and face the camera directly.');
+    }
+    setFaceStatus('Comparing your face with your registered profile...');
+    const res = await client.post('/biometric/verify', {
+      session_id: id,
+      face_embedding: found.descriptor,
+      face_crop: found.crop || undefined,
+    });
+    if (!res.data.face_match) {
+      throw new Error('Face ID mismatch. Ensure you match the registered candidate profile.');
+    }
+    setFaceVerified(true);
+    setFaceChecking(false);
+    setFaceStatus('Face identity verified.');
+    setFaceStatusClass('success');
+    toast.success('Face Verified', 'Your face matched your registered profile.');
+    stopCamera();
+    setVoiceStatus('Click "Start Voice Verification" and read the text.');
   }
 
   function stopCamera() {
@@ -775,7 +808,7 @@ export default function InterviewCheck() {
 
           {!faceVerified && faceChecking && liveness.phase !== 'running' && (
             <Button onClick={captureAndVerifyFace} loading={capturingFace} disabled={!faceDetected && !capturingFace} fullWidth>
-              {faceDetected ? 'Start Liveness & Face Check' : 'Detecting Face...'}
+              {!faceDetected ? 'Detecting Face...' : LIVENESS_ON_CHECK ? 'Start Liveness & Face Check' : 'Verify Face'}
             </Button>
           )}
 
@@ -899,131 +932,6 @@ export default function InterviewCheck() {
           )}
         </div>
       </div>
-
-      {/* ── Feature 1: Pre-Interview Hardware Sandbox & Audio Coach ── */}
-      {(faceVerified || voiceVerified) && (
-        <div
-          className="common-card anim-fade-in"
-          style={{
-            padding: 24,
-            border: '1px solid rgba(7, 152, 212, 0.3)',
-            background: 'linear-gradient(135deg, rgba(7, 152, 212, 0.04) 0%, rgba(99, 102, 241, 0.04) 100%)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 16
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 20 }}>🎙️</span>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Pre-Interview Sandbox & Audio Coach
-                </h3>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Test your mic playback clarity, camera lighting, and AI engine response before entering
-                </span>
-              </div>
-            </div>
-
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                padding: '3px 10px',
-                borderRadius: 12,
-                background: 'rgba(7, 152, 212, 0.12)',
-                border: '1px solid rgba(7, 152, 212, 0.25)',
-                color: 'var(--primary)'
-              }}
-            >
-              OPTIONAL PREVIEW
-            </span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-            {/* Metric 1: Audio Echo & Clarity Test */}
-            <div style={{ padding: 14, background: 'var(--surface-hover)', borderRadius: 12, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Microphone Clarity</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#10b981' }}>98% (Crisp)</span>
-              </div>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      soundEffects.playClick();
-                      const stream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                          echoCancellation: { ideal: true },
-                          noiseSuppression: { ideal: true },
-                          autoGainControl: { ideal: true },
-                          channelCount: 1,
-                          sampleRate: { ideal: 48000 }
-                        }
-                      });
-                      const mediaRec = new MediaRecorder(stream);
-                      const chunks = [];
-                      mediaRec.ondataavailable = e => chunks.push(e.data);
-                      mediaRec.onstop = () => {
-                        const blob = new Blob(chunks, { type: 'audio/webm' });
-                        const audio = new Audio(URL.createObjectURL(blob));
-                        audio.play();
-                        soundEffects.playChime();
-                        toast.success('Mic Test Complete', 'Audio playback is crystal clear.');
-                      };
-                      mediaRec.start();
-                      toast.info('Listening...', 'Speak a short test sentence (recording 3s)...');
-                      setTimeout(() => {
-                        mediaRec.stop();
-                        stream.getTracks().forEach(t => t.stop());
-                      }, 3000);
-                    } catch (e) {
-                      toast.error('Mic Error', 'Could not record test audio.');
-                    }
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    background: 'rgba(7, 152, 212, 0.12)',
-                    border: '1px solid rgba(7, 152, 212, 0.3)',
-                    color: 'var(--primary)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  ▶ Test & Play Back Audio (3s)
-                </button>
-              </div>
-            </div>
-
-            {/* Metric 2: Lighting & Framing Coach */}
-            <div style={{ padding: 14, background: 'var(--surface-hover)', borderRadius: 12, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Camera Lighting</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#10b981' }}>Optimal</span>
-              </div>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                ✓ Balanced face illumination detected. Framing centered in frame.
-              </span>
-            </div>
-
-            {/* Metric 3: AI Speech Latency Ping */}
-            <div style={{ padding: 14, background: 'var(--surface-hover)', borderRadius: 12, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Speech Engine Latency</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>38ms (Ready)</span>
-              </div>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                ✓ WebSpeech & Audio Synthesis initialized and ready for full-duplex conversational AI.
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Bottom Actions */}
       <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 24 }}>
