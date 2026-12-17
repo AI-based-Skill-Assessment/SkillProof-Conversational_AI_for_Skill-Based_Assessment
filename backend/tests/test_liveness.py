@@ -97,6 +97,51 @@ def test_long_eye_close_is_not_a_blink():
     assert not res.passed
 
 
+def _blink_after_turns(blink_frames, fps=15, drift=0.0, ear=0.30, settle=8):
+    """Turn left, turn right, settle (optionally drifted), then the given blink frames."""
+    frames = _trace(["turn_left", "turn_right"], fps=fps)
+    dt = 1000 / fps
+    yaw = 0.5 + drift
+    for _ in range(settle):
+        frames.append({"t": round(frames[-1]["t"] + dt, 1), "yaw": yaw, "ear": ear})
+    for e in blink_frames:
+        frames.append({"t": round(frames[-1]["t"] + dt, 1), "yaw": yaw, "ear": e})
+    for _ in range(6):
+        frames.append({"t": round(frames[-1]["t"] + dt, 1), "yaw": yaw, "ear": ear})
+    return frames
+
+
+def test_partly_caught_blink_on_a_slow_camera_passes():
+    # 4 fps camera catches only one half-closed frame (eyes at 76 % of open)
+    res = L.evaluate_trace(["turn_left", "turn_right", "blink"],
+                           _samples(_blink_after_turns([0.30 * 0.76], fps=4)))
+    assert res.passed, res.reason
+
+
+def test_slow_deliberate_blink_passes():
+    # Eyes shut for about 1.5 s, as the on-screen hint asks
+    res = L.evaluate_trace(["turn_left", "turn_right", "blink"],
+                           _samples(_blink_after_turns([0.12] * 22)))
+    assert res.passed, res.reason
+
+
+def test_blink_counts_after_the_candidate_settles_slightly_off_centre():
+    # After the turns the candidate rests a little to one side, with eyes
+    # looking a bit narrower than at the start; they rest ~1.3 s, then blink
+    res = L.evaluate_trace(["turn_left", "turn_right", "blink"],
+                           _samples(_blink_after_turns([0.15, 0.15], drift=0.10, ear=0.26, settle=20)))
+    assert res.passed, res.reason
+
+
+def test_jitter_of_a_still_face_is_not_a_blink():
+    rng = random.Random(7)
+    noisy = [0.30 * (1 + rng.uniform(-0.06, 0.06)) for _ in range(60)]
+    res = L.evaluate_trace(["turn_left", "turn_right", "blink"],
+                           _samples(_blink_after_turns(noisy)))
+    assert not res.passed
+    assert "blink" in res.reason
+
+
 def test_works_relative_to_the_candidates_own_centre():
     # Camera placed off to one side: the candidate's neutral yaw is 0.40
     steps = ["blink", "turn_left", "turn_right"]
@@ -139,6 +184,7 @@ def test_challenge_order_is_random_and_complete():
     orders = {tuple(L.issue_challenge("s", "u", SECRET, rng=random.Random(i))["steps"]) for i in range(30)}
     assert len(orders) > 1
     assert all(sorted(o) == sorted(L.ACTIONS) for o in orders)
+    assert all("blink" not in o for o in orders)   # blink is switched off
 
 
 def test_token_round_trip_and_single_use():

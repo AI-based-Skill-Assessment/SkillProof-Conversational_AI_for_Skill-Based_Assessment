@@ -17,9 +17,13 @@ export const LIVENESS = {
   turnDelta: 0.14,
   centreDelta: 0.08,
   turnHold: 2,
-  blinkDrop: 0.75,
+  blinkDrop: 0.8,
   blinkRecover: 0.9,
-  blinkMaxMs: 1200,
+  blinkMaxMs: 2000,
+  blinkWindow: 10,
+  blinkSteady: 0.05,
+  // After this long on one step, show a more explicit hint
+  hintAfterMs: 5000,
   timeLimitMs: 30000,
 };
 
@@ -31,7 +35,7 @@ export const LIVENESS = {
 export const STEP_INFO = {
   turn_left: { label: 'Turn your head to the left', icon: '←', direction: +1 },
   turn_right: { label: 'Turn your head to the right', icon: '→', direction: -1 },
-  blink: { label: 'Blink once', icon: '◉', direction: 0 },
+  blink: { label: 'Blink slowly', icon: '◉', direction: 0 },
 };
 
 function dist(a, b) {
@@ -79,8 +83,15 @@ export function createStepTracker(steps) {
     turnRun: 0,
     turned: false,
     closedAt: null,
-    prevEar: null,
+    shutTooLong: false,
+    openLevel: 0,
+    recentEar: [],
+    recentYaw: [],
+    stepStart: null,
+    lowestRatio: 1,
   };
+
+  const keep = (arr, v) => [...arr, v].slice(-LIVENESS.blinkWindow);
 
   function push(sample) {
     st.samples.push(sample);
@@ -91,23 +102,45 @@ export function createStepTracker(steps) {
         const head = st.samples.slice(0, n);
         st.centre = median(head.map((s) => s.yaw));
         st.baseEar = median(head.map((s) => s.ear));
+        st.recentEar = head.map((s) => s.ear);
+        st.recentYaw = head.map((s) => s.yaw);
+        st.stepStart = sample.t;
       }
-      st.prevEar = sample.ear;
+      st.lastT = sample.t;
       return status();
     }
+    st.lastT = sample.t;
     if (st.index >= steps.length) return status();
 
     const step = steps[st.index];
     const offset = sample.yaw - st.centre;
 
     if (step === 'blink') {
-      const low = st.baseEar * LIVENESS.blinkDrop;
-      const high = st.baseEar * LIVENESS.blinkRecover;
-      const facing = Math.abs(offset) <= LIVENESS.centreDelta;
-      if (facing && sample.ear <= low && st.prevEar > low) st.closedAt = sample.t;
+      // Same rule as the server's _find_blink: "open" is the median of recent
+      // steady frames, and only frames with the head still can start a blink.
+      const steady = Math.abs(sample.yaw - median(st.recentYaw)) <= LIVENESS.blinkSteady;
       if (st.closedAt !== null) {
-        if (sample.t - st.closedAt > LIVENESS.blinkMaxMs) st.closedAt = null;
-        else if (sample.ear >= high) advance();
+        if (sample.t - st.closedAt > LIVENESS.blinkMaxMs) {
+          st.closedAt = null;
+          st.shutTooLong = true;
+        } else if (sample.ear >= st.openLevel * LIVENESS.blinkRecover) {
+          advance();
+        }
+      } else if (st.shutTooLong && sample.ear < st.openLevel * LIVENESS.blinkRecover) {
+        // Eyes were shut too long: wait for them to open before a new try
+      } else if (!steady) {
+        st.shutTooLong = false;
+        st.recentYaw = keep(st.recentYaw, sample.yaw);
+      } else {
+        st.shutTooLong = false;
+        st.openLevel = median(st.recentEar);
+        if (st.openLevel > 0) st.lowestRatio = Math.min(st.lowestRatio, sample.ear / st.openLevel);
+        if (sample.ear <= st.openLevel * LIVENESS.blinkDrop) {
+          st.closedAt = sample.t;
+        } else {
+          st.recentEar = keep(st.recentEar, sample.ear);
+          st.recentYaw = keep(st.recentYaw, sample.yaw);
+        }
       }
     } else {
       const dir = STEP_INFO[step].direction;
@@ -118,7 +151,6 @@ export function createStepTracker(steps) {
         advance();
       }
     }
-    st.prevEar = sample.ear;
     return status();
   }
 
@@ -127,6 +159,9 @@ export function createStepTracker(steps) {
     st.turnRun = 0;
     st.turned = false;
     st.closedAt = null;
+    st.shutTooLong = false;
+    st.stepStart = st.lastT;
+    st.lowestRatio = 1;
   }
 
   function status() {
@@ -136,9 +171,16 @@ export function createStepTracker(steps) {
       current: steps[st.index] || null,
       // Halfway through a turn: tell the candidate to come back to centre
       returnToCentre: st.turned,
+      // Stuck on this step for a while: the UI shows a more explicit hint
+      needsHint: st.stepStart !== null && st.lastT - st.stepStart > LIVENESS.hintAfterMs,
       done: st.index >= steps.length,
     };
   }
 
-  return { push, status, samples: st.samples };
+  /** For the console when a check times out: how far the eyes closed, 1 = not at all. */
+  function blinkDebug() {
+    return { openLevel: Number(st.openLevel.toFixed(3)), lowestRatio: Number(st.lowestRatio.toFixed(3)) };
+  }
+
+  return { push, status, blinkDebug, samples: st.samples };
 }

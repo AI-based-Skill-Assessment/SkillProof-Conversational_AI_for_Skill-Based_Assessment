@@ -42,7 +42,11 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
 # ── Tunable thresholds ─────────────────────────────────────────────────────────
-ACTIONS = ("turn_left", "turn_right", "blink")
+# Blink is switched off: face-api.js landmarks did not track eye closure
+# reliably enough on real webcams. The blink rule below is kept, so it can
+# be switched back on by setting BLINK_ENABLED = True.
+BLINK_ENABLED = False
+ACTIONS = ("turn_left", "turn_right") + (("blink",) if BLINK_ENABLED else ())
 
 CHALLENGE_TTL_S = 90          # token must be used within 90 s of issue
 MIN_SAMPLES = 10              # fewer frames than this is not a live camera feed
@@ -56,9 +60,11 @@ BASELINE_SAMPLES = 5          # first frames define the candidate's own "centre"
 TURN_DELTA = 0.14             # yaw change (relative to centre) that counts as a turn
 CENTRE_DELTA = 0.08           # back within this of centre = facing the camera again
 TURN_HOLD = 2                 # consecutive frames needed to accept a turn
-BLINK_DROP = 0.75             # eye openness must fall below 75 % of the baseline...
+BLINK_DROP = 0.80             # eye openness must fall to 80 % of how open the eyes just were...
 BLINK_RECOVER = 0.90          # ...and come back above 90 % of it
-BLINK_MAX_MS = 1200           # within this time (a long eye-close is not a blink)
+BLINK_MAX_MS = 2000           # within this time (a slow blink counts; a long eye-close does not)
+BLINK_WINDOW = 10             # recent steady frames that define "eyes open"
+BLINK_STEADY = 0.05           # head must stay this still (yaw) for a frame to count
 
 SAME_PERSON_MAX_DIST = 0.55   # start vs end descriptor (face-api.js Euclidean)
 REGISTERED_MAX_DIST = 0.48    # same threshold the pre-interview face check uses
@@ -240,24 +246,43 @@ def _find_turn(samples: List[Sample], start: int, centre: float, direction: int)
 
 
 def _find_blink(samples: List[Sample], start: int, baseline_ear: float, centre: float) -> Optional[int]:
-    """Index just after a quick close-and-reopen of the eyes while facing the camera.
+    """Index just after a quick close-and-reopen of the eyes while the head is still.
 
-    Eyes look narrower when the head is turned, so only frames facing the camera
-    count; otherwise a head turn could be mistaken for a blink.
+    "Open" is measured from the candidate's own recent frames rather than the
+    first frames of the check, so a change of posture or lighting after the
+    head turns does not hide a blink. Eyes look narrower while the head moves,
+    so only frames where the head is steady count; a head turn is therefore
+    not mistaken for a blink. Mirrored in frontend/src/utils/liveness.js.
     """
-    low = baseline_ear * BLINK_DROP
-    high = baseline_ear * BLINK_RECOVER
+    recent_ear: List[float] = [s.ear for s in samples[:BASELINE_SAMPLES]] or [baseline_ear]
+    recent_yaw: List[float] = [s.yaw for s in samples[:BASELINE_SAMPLES]] or [centre]
+    closed_at: Optional[float] = None
+    shut_too_long = False
+    open_level = 0.0
     for i in range(max(start, 1), len(samples)):
-        if abs(samples[i].yaw - centre) > CENTRE_DELTA:
+        s = samples[i]
+        steady = abs(s.yaw - statistics.median(recent_yaw)) <= BLINK_STEADY
+        if closed_at is not None:
+            if s.t - closed_at > BLINK_MAX_MS:
+                closed_at = None               # eyes shut too long: not a blink...
+                shut_too_long = True           # ...and the eyes must open before a new try
+            elif s.ear >= open_level * BLINK_RECOVER:
+                return i + 1
             continue
-        # Only the frame where the eyes START closing (open just before) counts,
-        # so the time limit runs from the start of the closure, not its end.
-        if samples[i].ear <= low and samples[i - 1].ear > low:
-            for j in range(i + 1, len(samples)):
-                if samples[j].t - samples[i].t > BLINK_MAX_MS:
-                    break
-                if samples[j].ear >= high:
-                    return j + 1
+        if shut_too_long:
+            if s.ear < open_level * BLINK_RECOVER:
+                continue
+            shut_too_long = False
+        if not steady:
+            # Head moving: follow the new position, never count it as a blink
+            recent_yaw = (recent_yaw + [s.yaw])[-BLINK_WINDOW:]
+            continue
+        open_level = statistics.median(recent_ear)
+        if s.ear <= open_level * BLINK_DROP:
+            closed_at = s.t
+            continue
+        recent_ear = (recent_ear + [s.ear])[-BLINK_WINDOW:]
+        recent_yaw = (recent_yaw + [s.yaw])[-BLINK_WINDOW:]
     return None
 
 

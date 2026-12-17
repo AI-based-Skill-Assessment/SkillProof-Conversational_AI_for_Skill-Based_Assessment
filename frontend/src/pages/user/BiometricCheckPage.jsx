@@ -147,6 +147,9 @@ export default function BiometricCheckPage() {
         startFaceDetectionLoop();
       }
     } catch (err) {
+      // play() was interrupted because the camera was restarted or the page
+      // was left; the newer start carries on, so this is not a camera failure.
+      if (err?.name === 'AbortError') return;
       console.error(err);
       setFaceChecking(false);
       setFaceStatus('Camera access denied. Please allow camera permissions.');

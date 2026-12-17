@@ -98,7 +98,7 @@ async def _record_attempt(db: AsyncSession, session_id: UUID, passed: bool, mess
 @router.post(
     "/biometric/liveness/challenge",
     response_model=LivenessChallengeResponse,
-    summary="Start a liveness check (random head-turn and blink order)",
+    summary="Start a liveness check (head turns in a random order)",
 )
 async def liveness_challenge(
     payload: LivenessChallengeRequest,

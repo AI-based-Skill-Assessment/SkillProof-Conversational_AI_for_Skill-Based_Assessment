@@ -144,6 +144,9 @@ export default function InterviewCheck() {
         startFaceDetectionLoop();
       }
     } catch (err) {
+      // play() was interrupted because the camera was restarted or the page
+      // was left; the newer start carries on, so this is not a camera failure.
+      if (err?.name === 'AbortError') return;
       console.error(err);
       setFaceChecking(false);
       setFaceStatus('Camera access denied. Please allow camera permissions.');
@@ -183,7 +186,7 @@ export default function InterviewCheck() {
 
         if (det) {
           setFaceDetected(true);
-          setFaceStatus('✓ Face detected. Next you will turn your head and blink, to prove you are a live person and not a photo.');
+          setFaceStatus('✓ Face detected. Next you will turn your head left and right, to prove you are a live person and not a photo.');
           setFaceStatusClass('success');
 
           if (ctx) {
@@ -223,7 +226,7 @@ export default function InterviewCheck() {
     requestAnimationFrame(loop);
   }
 
-  // ── Liveness check (turn left / turn right / blink, in a random order) ──────
+  // ── Liveness check (turn left / turn right, in a random order) ───────────────
   // { phase: 'idle'|'starting'|'running'|'checking', steps, index, returnToCentre }
   const [liveness, setLiveness] = useState({ phase: 'idle', steps: [], index: 0, returnToCentre: false });
   const livenessRunRef = useRef(null);
@@ -249,12 +252,14 @@ export default function InterviewCheck() {
     return new Promise((resolve, reject) => {
       const options = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 });
       let lastT = -1;
-      let shown = { index: 0, returnToCentre: false };
+      let shown = { index: 0, returnToCentre: false, needsHint: false };
 
       async function tick() {
         if (!run.active) return reject(new Error('Liveness check cancelled.'));
         const now = performance.now();
         if (now - run.t0 > LIVENESS.timeLimitMs) {
+          const s = run.tracker.status();
+          if (s.current === 'blink') console.info('[Liveness] blink not seen', run.tracker.blinkDebug());
           return reject(new Error('Time ran out. Follow each instruction on screen, then try again.'));
         }
         try {
@@ -265,10 +270,10 @@ export default function InterviewCheck() {
           if (m && t > lastT) {
             lastT = t;
             const s = run.tracker.push({ t, yaw: Number(m.yaw.toFixed(4)), ear: Number(m.ear.toFixed(4)) });
-            if (s.index !== shown.index || s.returnToCentre !== shown.returnToCentre) {
+            if (s.index !== shown.index || s.returnToCentre !== shown.returnToCentre || s.needsHint !== shown.needsHint) {
               if (s.index !== shown.index) soundEffects.playClick();
-              shown = { index: s.index, returnToCentre: s.returnToCentre };
-              setLiveness((prev) => ({ ...prev, index: s.index, returnToCentre: s.returnToCentre }));
+              shown = { index: s.index, returnToCentre: s.returnToCentre, needsHint: s.needsHint };
+              setLiveness((prev) => ({ ...prev, index: s.index, returnToCentre: s.returnToCentre, needsHint: s.needsHint }));
             }
             if (s.done) return resolve(run.tracker.samples);
           }
@@ -1049,7 +1054,7 @@ export default function InterviewCheck() {
 
 /** Instruction overlay shown on the camera during the liveness check. */
 function LivenessPrompt({ liveness }) {
-  const { phase, steps, index, returnToCentre } = liveness;
+  const { phase, steps, index, returnToCentre, needsHint } = liveness;
   const current = steps[index];
   const info = current ? STEP_INFO[current] : null;
 
@@ -1061,6 +1066,9 @@ function LivenessPrompt({ liveness }) {
   } else if (phase === 'running' && info) {
     icon = returnToCentre ? '●' : info.icon;
     text = returnToCentre ? 'Good, now face the camera again' : info.label;
+    if (needsHint && !returnToCentre && current === 'blink') {
+      text = 'Close your eyes for a second, then open them';
+    }
   }
 
   return (

@@ -148,6 +148,9 @@ export default function FaceRegistration() {
       // Start automatic detection & capture loop
       startFaceDetectionLoop();
     } catch (err) {
+      // play() was interrupted because the camera was restarted or the page
+      // was left; the newer start carries on, so this is not a camera failure.
+      if (err?.name === 'AbortError') return;
       console.error(err);
       setStatusMessage('Camera access denied: ' + err.message);
       setStatusClass('err');

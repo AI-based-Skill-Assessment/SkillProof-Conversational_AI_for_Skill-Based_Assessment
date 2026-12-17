@@ -38,7 +38,7 @@ export default function Security() {
         <div>
           <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 12, color: 'var(--text-primary)' }}>4. Limitations</h2>
           <p style={{ color: 'var(--text-secondary)' }}>
-            Before the interview, candidates pass an active liveness check: they turn their head left and right and blink, in a random order chosen by the server, which re-checks the movement and that the same registered face was present throughout. This stops a printed photo or a still image, and makes a pre-recorded video unlikely to pass. It does not detect deepfakes, masks or a cloned voice, and it relies on landmarks measured in the browser. Biometric matching accuracy can differ across lighting, cameras, microphones and demographic groups, so proctoring flags are signals for human review, never automatic decisions.
+            Before the interview, candidates pass an active liveness check: they turn their head left and right, in a random order chosen by the server, which re-checks the movement and that the same registered face was present throughout. This stops a printed photo or a still image, and makes a pre-recorded video unlikely to pass. It does not detect deepfakes, masks or a cloned voice, and it relies on landmarks measured in the browser. Biometric matching accuracy can differ across lighting, cameras, microphones and demographic groups, so proctoring flags are signals for human review, never automatic decisions.
           </p>
         </div>
 
