@@ -5,9 +5,7 @@ import client from '../../core/api/client';
 import { uploadVoiceSample } from '../../utils/wavEncoder';
 import { isLiveModeAvailable, startLiveVoice } from '../../utils/liveVoice';
 import VoiceWaveform from '../../components/common/VoiceWaveform';
-import AIOrb from '../../components/common/AIOrb';
 import Button from '../../components/common/Button';
-import ThoughtLine from '../../components/common/ThoughtLine';
 import TechBackground from '../../components/common/TechBackground';
 import soundEffects from '../../core/audio/soundEffects';
 import ROUTES from '../../core/routes';
@@ -20,6 +18,32 @@ import '../../styles/pages/portal.css';
 // Set to `false` during development so developers can right-click / inspect console.
 // Set to `true` in production to enforce strict right-click and DevTools block.
 const ENABLE_STRICT_LOCKDOWN = false;
+
+// One plain style for every toolbar button and status pill on this page:
+// same colour, no outline, no animation. State is shown in the label (ON/OFF).
+// Small text links under the Record button.
+const LINK_BTN = {
+  background: 'none',
+  border: 'none',
+  padding: 0,
+  color: 'var(--text-secondary)',
+  fontSize: 12,
+  fontWeight: 500,
+  cursor: 'pointer',
+};
+
+const TOOL_BTN = {
+  background: 'var(--surface-hover)',
+  color: 'var(--text-primary)',
+  border: 'none',
+  borderRadius: 'var(--radius-md)',
+  padding: '6px 12px',
+  fontSize: 12,
+  fontWeight: 600,
+  display: 'inline-flex',
+  alignItems: 'center',
+  whiteSpace: 'nowrap',
+};
 
 export default function InterviewSession() {
   const { id } = useParams();
@@ -142,7 +166,6 @@ export default function InterviewSession() {
   const [thinkTimeLeft, setThinkTimeLeft] = useState(0);
   const thinkTimeTimerRef = useRef(null);
   const [showClosedCaptions, setShowClosedCaptions] = useState(true);
-  const [largeCaptions, setLargeCaptions] = useState(false);
 
   function handleTakeThinkTime() {
     if (thinkTimeLeft > 0) {
@@ -1634,6 +1657,10 @@ export default function InterviewSession() {
   }, [liveState, isInterviewStarted, aiState, isTranscribing, terminatedReason]);
 
   const isRecordLocked = speakerOn && aiState === 'speaking';
+  // The latest interviewer message is the current question, already shown in its
+  // own card above, so the history lists everything before it.
+  const lastMsg = messages[messages.length - 1];
+  const historyMessages = isInterviewStarted && lastMsg?.sender === 'ai' ? messages.slice(0, -1) : messages;
 
   return (
     <div className="interview-room-grid anim-fade-in">
@@ -1685,45 +1712,14 @@ export default function InterviewSession() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {/* DSP Audio Noise Shield Badge */}
-            <div
-              style={{
-                background: 'rgba(7, 152, 212, 0.12)',
-                color: '#38bdf8',
-                border: '1px solid rgba(7, 152, 212, 0.3)',
-                borderRadius: 'var(--radius-md)',
-                padding: '4px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5
-              }}
-              title="Real-Time Hardware DSP Acoustic Noise Shielding Active (Room echo & fan noise filtered)"
-            >
-              <span>🎙️</span> Noise Shield Active
-            </div>
+            <span style={TOOL_BTN} title="Background noise is filtered from your microphone">
+              Noise Shield
+            </span>
 
-            {/* Live Proctoring Integrity HUD */}
-            <div
-              style={{
-                background: integrityScore >= 80 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-                color: integrityScore >= 80 ? '#10b981' : '#f59e0b',
-                border: `1px solid ${integrityScore >= 80 ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
-                borderRadius: 'var(--radius-md)',
-                padding: '4px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5
-              }}
-              title="Continuous Anti-Cheating & Biometric Integrity Score"
-            >
-              🛡️ {integrityScore}% Integrity
-            </div>
+            <span style={TOOL_BTN} title="Integrity score from the proctoring checks">
+              {integrityScore}% Integrity
+            </span>
 
-            {/* Closed Captions Toggle */}
             <button
               type="button"
               onClick={() => {
@@ -1731,49 +1727,24 @@ export default function InterviewSession() {
                 setShowClosedCaptions(prev => !prev);
               }}
               title={showClosedCaptions ? "Hide Closed Captions" : "Show Closed Captions"}
-              style={{
-                background: showClosedCaptions ? 'rgba(7, 152, 212, 0.12)' : 'rgba(255, 255, 255, 0.05)',
-                color: showClosedCaptions ? 'var(--primary)' : 'var(--text-secondary)',
-                border: showClosedCaptions ? '1px solid rgba(7, 152, 212, 0.3)' : '1px solid var(--border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '6px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5
-              }}
+              aria-pressed={showClosedCaptions}
+              style={{ ...TOOL_BTN, cursor: 'pointer' }}
             >
-              <span>💬</span> CC {showClosedCaptions ? 'ON' : 'OFF'}
+              CC {showClosedCaptions ? 'ON' : 'OFF'}
             </button>
 
-            {/* Live (hands-free) mode toggle */}
             {liveAvailable && (
               <button
                 type="button"
                 onClick={() => setLiveMode(v => !v)}
                 title={liveMode ? 'Live mode ON: just speak, your answer is sent after a short pause. Click to use Record Answer.' : 'Turn on live mode: answer hands-free, no Record button'}
                 aria-pressed={liveMode}
-                style={{
-                  background: liveMode ? 'rgba(18, 163, 126, 0.12)' : 'rgba(255, 255, 255, 0.04)',
-                  color: liveMode ? 'var(--primary)' : 'var(--text-secondary)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '6px 10px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5
-                }}
+                style={{ ...TOOL_BTN, cursor: 'pointer' }}
               >
-                <span>⚡</span> Live {liveMode ? 'ON' : 'OFF'}
+                Live {liveMode ? 'ON' : 'OFF'}
               </button>
             )}
 
-            {/* Answer language: English or Tamil-English */}
             <button
               type="button"
               onClick={() => setAnswerLang(l => (l === 'en' ? 'ta-en' : 'en'))}
@@ -1781,80 +1752,48 @@ export default function InterviewSession() {
                 ? 'Answering in English. Click to answer in Tamil + English (translated to English for scoring)'
                 : 'Answering in Tamil + English (translated to English for scoring). Click for English only'}
               aria-label="Answer language"
-              style={{
-                background: answerLang === 'ta-en' ? 'rgba(18, 163, 126, 0.12)' : 'rgba(255, 255, 255, 0.04)',
-                color: answerLang === 'ta-en' ? 'var(--primary)' : 'var(--text-secondary)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '6px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5
-              }}
+              style={{ ...TOOL_BTN, cursor: 'pointer' }}
             >
-              <span>🗣</span> {answerLang === 'ta-en' ? 'தமிழ் + English' : 'English'}
+              {answerLang === 'ta-en' ? 'தமிழ் + English' : 'English'}
             </button>
 
-            {/* Speaker ON/OFF Button */}
             <button
               type="button"
               onClick={toggleSpeaker}
               title={speakerOn ? "Mute AI Voice (Unlocks Record Button immediately)" : "Turn On AI Voice Output"}
-              style={{
-                background: speakerOn ? 'rgba(18, 163, 126, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                color: speakerOn ? 'var(--primary)' : '#ef4444',
-                border: speakerOn ? '1px solid rgba(18, 163, 126, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: 'var(--radius-md)',
-                padding: '6px 14px',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                transition: 'all 200ms ease'
-              }}
+              aria-pressed={speakerOn}
+              style={{ ...TOOL_BTN, cursor: 'pointer' }}
             >
-              {speakerOn ? '🔊 Speaker ON' : '🔇 Speaker OFF'}
+              Speaker {speakerOn ? 'ON' : 'OFF'}
             </button>
           </div>
         </div>
 
-        {/* Active Question Hero Card with Compact Side AI Orb */}
+        {/* Current question: plain card with a one-word status, no orb */}
         <div style={{
-          display: 'flex',
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 18,
-          padding: '16px 20px',
-          background: 'rgba(255, 255, 255, 0.03)',
-          backdropFilter: 'blur(10px)',
-          borderRadius: 'var(--radius-xl)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          boxShadow: '0 8px 25px rgba(0, 0, 0, 0.2)'
+          padding: '14px 18px',
+          background: 'var(--surface-hover)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border)',
         }}>
-          <div style={{ flexShrink: 0, width: 50, height: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: 'scale(0.48)' }}>
-            <AIOrb state={aiState} text={aiState === 'speaking' ? 'Speaking' : aiState === 'listening' ? 'Listening' : 'Thinking'} />
-          </div>
-
-          <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.5 }}>
-            {!isInterviewStarted ? (
-              'Please position your face clearly in the camera to begin your interview.'
-            ) : aiState === 'processing' ? (
-              <ThoughtLine
-                working={true}
-                steps={['Analyzing your response', 'Evaluating technical accuracy', 'Formulating follow-up question']}
-                label="Thinking…"
-                glyph="sparkle"
-                fontSize={15}
-                color="var(--primary)"
-              />
-            ) : (
-              (aiText || 'Preparing your first question...')
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Current Question
+            </span>
+            {isInterviewStarted && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                {aiState === 'speaking' ? 'Interviewer speaking'
+                  : aiState === 'processing' ? 'Reviewing your answer'
+                  : 'Your turn to answer'}
+              </span>
             )}
+          </div>
+          <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--text-primary)', lineHeight: 1.55 }}>
+            {!isInterviewStarted
+              ? 'Please position your face clearly in the camera to begin your interview.'
+              : aiState === 'processing'
+                ? 'Reviewing your answer...'
+                : (aiText || 'Preparing your first question...')}
           </div>
         </div>
 
@@ -1874,24 +1813,30 @@ export default function InterviewSession() {
           )}
 
           <div ref={chatScrollRef} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 6 }}>
-            {messages.map((m, idx) => (
+            {historyMessages.length === 0 ? (
+              <div style={{ margin: 'auto', fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center' }}>
+                Your answers and the earlier questions will appear here.
+              </div>
+            ) : historyMessages.map((m, idx) => (
               <div
                 key={idx}
                 style={{
                   alignSelf: m.sender === 'user' ? 'flex-end' : 'flex-start',
                   maxWidth: '82%',
-                  padding: '10px 16px',
-                  borderRadius: m.sender === 'user' ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
-                  background: m.sender === 'user' ? 'var(--primary)' : 'rgba(255, 255, 255, 0.04)',
-                  color: m.sender === 'user' ? 'var(--text-on-fill)' : 'var(--text-primary)',
+                  padding: '10px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  background: m.sender === 'user' ? 'color-mix(in srgb, var(--primary) 14%, transparent)' : 'var(--surface-hover)',
+                  color: 'var(--text-primary)',
                   fontSize: 13,
                   lineHeight: 1.5,
-                  border: m.sender === 'user' ? 'none' : '1px solid var(--border)'
                 }}
               >
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 3 }}>
+                  {m.sender === 'user' ? 'You' : 'Interviewer'}
+                </div>
                 {m.text}
                 {m.original && (
-                  <div style={{ marginTop: 6, fontSize: 11.5, opacity: 0.85, borderTop: '1px solid rgba(255,255,255,0.25)', paddingTop: 5 }}>
+                  <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--text-secondary)', borderTop: '1px solid var(--border)', paddingTop: 5 }}>
                     <span style={{ fontWeight: 700 }}>You said:</span> {m.original}
                   </div>
                 )}
@@ -1900,131 +1845,19 @@ export default function InterviewSession() {
           </div>
         </div>
 
-        {/* ── Feature 1: Conversational Helper Actions Pill Bar ── */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {/* Helper 1: 30s Think Time */}
-            <button
-              type="button"
-              onClick={handleTakeThinkTime}
-              style={{
-                background: thinkTimeLeft > 0 ? 'rgba(245, 158, 11, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                color: thinkTimeLeft > 0 ? '#f59e0b' : 'var(--text-secondary)',
-                border: thinkTimeLeft > 0 ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '5px 10px',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                transition: 'all 150ms ease'
-              }}
-              title="Pause silence timer and take 30s to think without penalty"
-            >
-              <span>⏸️</span> {thinkTimeLeft > 0 ? `Thinking (${thinkTimeLeft}s)` : 'Think Time (30s)'}
-            </button>
-
-            {/* Helper 2: Rephrase Question */}
-            <button
-              type="button"
-              onClick={handleRephraseQuestion}
-              disabled={aiState === 'processing' || !isInterviewStarted}
-              style={{
-                background: 'rgba(255, 255, 255, 0.04)',
-                color: 'var(--text-secondary)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '5px 10px',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: (aiState === 'processing' || !isInterviewStarted) ? 'not-allowed' : 'pointer',
-                opacity: (aiState === 'processing' || !isInterviewStarted) ? 0.5 : 1,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                transition: 'all 150ms ease'
-              }}
-              title="Ask AI to rephrase the question in simpler or different words"
-            >
-              <span>🔄</span> Rephrase Question
-            </button>
-
-            {/* Helper 3: Repeat Question Audio */}
-            <button
-              type="button"
-              onClick={handleRepeatQuestion}
-              disabled={!aiText}
-              style={{
-                background: 'rgba(255, 255, 255, 0.04)',
-                color: 'var(--text-secondary)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '5px 10px',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: !aiText ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                transition: 'all 150ms ease'
-              }}
-              title="Replay AI question audio"
-            >
-              <span>🗣️</span> Repeat Question
-            </button>
-          </div>
-
-          {/* CC font toggle */}
-          {showClosedCaptions && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEffects.playClick();
-                setLargeCaptions(prev => !prev);
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-secondary)',
-                fontSize: 11,
-                cursor: 'pointer',
-                textDecoration: 'underline'
-              }}
-              title="Toggle caption text size"
-            >
-              Font: {largeCaptions ? 'Large' : 'Normal'}
-            </button>
-          )}
-        </div>
-
-        {/* ── Feature 1: Real-time Closed Captions Overlay Bar ── */}
-        {showClosedCaptions && (
+        {/* Live captions of your own answer while recording (the question is already shown above) */}
+        {showClosedCaptions && isRecordingVoice && (
           <div
-            className="anim-fade-in"
             style={{
               padding: '10px 14px',
-              background: 'rgba(0, 0, 0, 0.35)',
-              border: '1px solid rgba(7, 152, 212, 0.25)',
+              background: 'var(--surface-hover)',
               borderRadius: 'var(--radius-md)',
-              backdropFilter: 'blur(8px)',
-              fontSize: largeCaptions ? 15 : 13,
-              lineHeight: 1.4,
-              color: isRecordingVoice ? '#38bdf8' : 'var(--text-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8
+              fontSize: 14,
+              lineHeight: 1.45,
+              color: 'var(--text-primary)',
             }}
           >
-            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', flexShrink: 0 }}>
-              {isRecordingVoice ? 'You (Live):' : 'AI:'}
-            </span>
-            <span style={{ fontStyle: isRecordingVoice ? 'italic' : 'normal', flex: 1 }}>
-              {isRecordingVoice
-                ? (spokenTranscriptRef.current || 'Listening to your microphone...')
-                : (aiText || 'Preparing your interview...')}
-            </span>
+            {spokenTranscriptRef.current || 'Listening...'}
           </div>
         )}
 
@@ -2084,11 +1917,13 @@ export default function InterviewSession() {
                   textDecoration: 'underline'
                 }}
               >
-                🎙️ Switch back to Voice Recording
+                Switch back to Voice Recording
               </button>
             </div>
           ) : (
             <>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
               {liveMode ? (
                 <div
                   role="status"
@@ -2110,8 +1945,8 @@ export default function InterviewSession() {
                     : isTranscribing ? 'Processing your answer...'
                     : !isInterviewStarted ? 'Awaiting face detection...'
                     : aiState !== 'listening' ? 'Wait for the question...'
-                    : liveHearing ? '🎙 Listening... pause for 2 seconds when you are done'
-                    : '🎙 Just speak your answer'}
+                    : liveHearing ? 'Listening... pause for 2 seconds when you are done'
+                    : 'Just speak your answer'}
                   <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-secondary)', marginTop: 4 }}>
                     Live mode: your answer is submitted automatically after a short pause.
                   </div>
@@ -2136,32 +1971,42 @@ export default function InterviewSession() {
                       cursor: (!isInterviewStarted || isRecordLocked || isTranscribing) ? 'not-allowed' : 'pointer'
                     }}
                   >
-                    {isRecordingVoice ? `Stop & Submit Answer (${voiceSecs}s)` : isTranscribing ? 'Transcribing...' : !isInterviewStarted ? 'Awaiting Face Detection...' : 'Record Answer'}
+                    {isRecordingVoice ? `Stop & Submit Answer (${voiceSecs}s)` : isTranscribing ? 'Transcribing...' : !isInterviewStarted ? 'Awaiting Face Detection...' : isRecordLocked ? 'Wait for the question to finish' : 'Record Answer'}
                   </Button>
                 </div>
               )}
+              </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowTextInput(true)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-secondary)',
-                    fontSize: 12,
-                    cursor: 'pointer',
-                    textDecoration: 'underline'
-                  }}
-                >
-                  ⌨️ Mic having issues? Type answer instead
-                </button>
+              {/* Typing is a full alternative to speaking, so it sits beside the Record button */}
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setShowTextInput(true)}
+                disabled={isRecordingVoice}
+                title="Type your answer instead of speaking"
+                style={{ padding: '0 22px', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}
+              >
+                Type Answer
+              </Button>
+              </div>
 
-                {isRecordLocked && (
-                  <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    ℹ Mute Speaker or wait for AI to finish speaking
-                  </span>
-                )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 16 }}>
+                  <button type="button" onClick={handleRepeatQuestion} disabled={!aiText}
+                    style={{ ...LINK_BTN, opacity: !aiText ? 0.5 : 1 }} title="Replay the question audio">
+                    Repeat question
+                  </button>
+                  <button type="button" onClick={handleRephraseQuestion}
+                    disabled={aiState === 'processing' || !isInterviewStarted}
+                    style={{ ...LINK_BTN, opacity: (aiState === 'processing' || !isInterviewStarted) ? 0.5 : 1 }}
+                    title="Ask for the question in different words">
+                    Rephrase
+                  </button>
+                  <button type="button" onClick={handleTakeThinkTime} style={LINK_BTN}
+                    title="Pause the silence timer and take 30 seconds to think">
+                    {thinkTimeLeft > 0 ? `Thinking (${thinkTimeLeft}s)` : 'Think time (30s)'}
+                  </button>
+                </div>
               </div>
             </>
           )}

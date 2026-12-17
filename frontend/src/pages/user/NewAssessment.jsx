@@ -4,6 +4,21 @@ import Button from '../../components/common/Button';
 import ROUTES from '../../core/routes';
 import '../../styles/pages/portal.css';
 
+const HOW_IT_WORKS = [
+  {
+    title: 'Add your skills',
+    text: 'Upload a certificate or list your skills. SkillProof picks the topics and prepares your interview questions.',
+  },
+  {
+    title: 'Take the AI interview',
+    text: 'Answer the AI interviewer by voice or text. Follow-up questions build on your previous answers.',
+  },
+  {
+    title: 'Get your verified report',
+    text: 'Receive a score breakdown and a certificate with a QR code that employers can scan to verify it.',
+  },
+];
+
 export default function NewAssessment() {
   const [selected, setSelected] = useState(null);
   const navigate = useNavigate();
@@ -57,59 +72,37 @@ export default function NewAssessment() {
         </Button>
       </div>
 
-      {/* ── How it Works Step Guide ── */}
+      {/* How it works: three plain steps */}
       <div style={{ paddingTop: 32, borderTop: '1px solid var(--border)' }}>
-        <div style={{ marginBottom: 24 }}>
+        <div style={{ marginBottom: 20 }}>
           <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
-            How SkillProof Assessment Works
+            How the assessment works
           </h3>
           <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
-            A conversational, AI-proctored verification pipeline in 3 streamlined steps
+            Three steps from your skills to a verified report.
           </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20 }}>
-          {/* Step 1 */}
-          <div className="common-card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--primary)', color: 'var(--text-on-fill)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
-                1
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
+          {HOW_IT_WORKS.map((step, i) => (
+            <div
+              key={step.title}
+              style={{
+                padding: 20,
+                background: 'var(--surface)',
+                borderRadius: 'var(--radius-lg)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                Step {i + 1}
               </span>
-              <span style={{ fontSize: 20 }}>📥</span>
+              <h4 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>{step.title}</h4>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>{step.text}</p>
             </div>
-            <h4 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>Ingestion & Setup</h4>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Upload your credential or declare skills. Our AI extracts core competencies and generates an adaptive question blueprint.
-            </p>
-          </div>
-
-          {/* Step 2 */}
-          <div className="common-card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--primary)', color: 'var(--text-on-fill)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
-                2
-              </span>
-              <span style={{ fontSize: 20 }}>🎙️</span>
-            </div>
-            <h4 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>Interactive AI Interview</h4>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Engage in a live voice and coding conversation with the AI examiner, with real-time deep-dives based on your responses.
-            </p>
-          </div>
-
-          {/* Step 3 */}
-          <div className="common-card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--primary)', color: 'var(--text-on-fill)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
-                3
-              </span>
-              <span style={{ fontSize: 20 }}>🏅</span>
-            </div>
-            <h4 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>Cryptographic Credential</h4>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Receive an immutable score breakdown and a cryptographic QR certificate ready to share with hiring organizations.
-            </p>
-          </div>
+          ))}
         </div>
       </div>
     </div>

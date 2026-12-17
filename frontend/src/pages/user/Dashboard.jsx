@@ -122,12 +122,12 @@ export default function Dashboard() {
       {/* Candidate Action Hub Cards */}
       <div className="dashboard-grid">
         {/* Card 1: Primary Action */}
-        <div className="hub-card hub-card--primary">
+        <div className="hub-card">
           <div>
             <div className="hub-card__icon" aria-hidden="true">+</div>
             <div className="hub-card__top">
               <span className="hub-card__tag">Next Action</span>
-              <span className="hub-card__badge hub-card__badge--cyan">
+              <span className="hub-card__badge">
                 {sessions.find(s => s.status === 'ocr_done' || s.status === 'verified') ? 'Ready' : 'New'}
               </span>
             </div>
@@ -156,12 +156,12 @@ export default function Dashboard() {
         </div>
 
         {/* Card 2: Active Pipeline Tracker */}
-        <div className="hub-card hub-card--info">
+        <div className="hub-card">
           <div>
             <div className="hub-card__icon" aria-hidden="true">≡</div>
             <div className="hub-card__top">
               <span className="hub-card__tag">My Applications</span>
-              <span className="hub-card__badge hub-card__badge--blue">
+              <span className="hub-card__badge">
                 {sessions.length} Total
               </span>
             </div>
@@ -180,12 +180,12 @@ export default function Dashboard() {
         </div>
 
         {/* Card 3: Camera & Mic Security Check */}
-        <div className="hub-card hub-card--success">
+        <div className="hub-card">
           <div>
             <div className="hub-card__icon" aria-hidden="true">◉</div>
             <div className="hub-card__top">
               <span className="hub-card__tag">Hardware Check</span>
-              <span className="hub-card__badge hub-card__badge--green">
+              <span className="hub-card__badge">
                 Quick Test
               </span>
             </div>
@@ -197,19 +197,19 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="hub-card__action">
-            <Link to={ROUTES.USER.BIOMETRIC_CHECK} className="common-button common-button--outline common-button--sm" style={{ width: '100%', justifyContent: 'center' }}>
+            <Link to={ROUTES.USER.BIOMETRIC_CHECK} className="common-button common-button--secondary common-button--sm" style={{ width: '100%', justifyContent: 'center' }}>
               Test Devices
             </Link>
           </div>
         </div>
 
         {/* Card 4: Certificates & Badges */}
-        <div className="hub-card hub-card--purple">
+        <div className="hub-card">
           <div>
             <div className="hub-card__icon" aria-hidden="true">◇</div>
             <div className="hub-card__top">
               <span className="hub-card__tag">Share Credentials</span>
-              <span className="hub-card__badge hub-card__badge--purple">
+              <span className="hub-card__badge">
                 QR Badges
               </span>
             </div>

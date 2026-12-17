@@ -41,40 +41,31 @@ export default function QRDisplay({ value, label, className = '', darkColor, lig
   }, [value, isDark, darkColor, lightColor]);
 
   return (
+    // Plain: just the code and its ID, no box of its own (it sits inside a card already)
     <div className={`qr-display-card ${className}`} style={{
-      background: 'var(--surface)',
-      border: '1px solid var(--border)',
-      borderRadius: 'var(--radius-xl)',
-      padding: '24px 20px',
+      background: 'transparent',
+      border: 'none',
+      borderRadius: 0,
+      padding: 0,
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       textAlign: 'center',
-      boxShadow: 'var(--shadow-md)'
+      boxShadow: 'none'
     }}>
       {error ? (
         <div style={{ color: 'var(--error)', fontSize: 13, textAlign: 'center' }}>{error}</div>
       ) : (
-        <div style={{
-          background: 'var(--surface-elevated)',
-          padding: 12,
-          borderRadius: 'var(--radius-lg)',
-          border: '1px solid var(--border)',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center'
-        }}>
-          <canvas ref={canvasRef} style={{ borderRadius: 'var(--radius-md)', display: 'block', maxWidth: '100%', height: 'auto' }} />
-        </div>
+        <canvas ref={canvasRef} style={{ borderRadius: 'var(--radius-md)', display: 'block', maxWidth: '100%', height: 'auto' }} />
       )}
       {label && (
-        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginTop: 14, letterSpacing: '0.02em' }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginTop: 10, letterSpacing: '0.02em' }}>
           {label}
         </span>
       )}
-      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        SECURE QR VERIFICATION
+      <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+        Scan to verify
       </span>
     </div>
   );

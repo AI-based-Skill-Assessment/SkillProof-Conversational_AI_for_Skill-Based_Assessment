@@ -240,24 +240,6 @@ export default function Topbar({
           </span>
         )}
 
-        {/* Command Palette Trigger Pill */}
-        <button
-          type="button"
-          onClick={() => {
-            soundEffects.playClick();
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
-          }}
-          className="common-topbar__search-btn"
-          title="Command Palette (Ctrl + K / Cmd + K)"
-          aria-label="Search"
-        >
-          <span style={{ fontSize: 13 }}>🔍</span>
-          <span className="hide-on-mobile">Search</span>
-          <kbd className="common-topbar__search-kbd">
-            Ctrl+K
-          </kbd>
-        </button>
-
         {/* Futuristic Sound Effects Toggle */}
         <button
           type="button"

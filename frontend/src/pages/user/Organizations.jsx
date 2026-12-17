@@ -14,6 +14,8 @@ export default function Organizations() {
   const [searching, setSearching] = useState(false);
   const [connections, setConnections] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);          // search dropdown
+  const [activeIdx, setActiveIdx] = useState(-1);   // highlighted dropdown row
 
   // Load candidate's real linkages from database
   const loadConnections = useCallback(async () => {
@@ -50,6 +52,8 @@ export default function Organizations() {
   function handleQueryChange(e) {
     const val = e.target.value;
     setSearchQuery(val);
+    setOpen(true);
+    setActiveIdx(-1);
     loadDiscoverOrgs(val);
   }
 
@@ -83,205 +87,166 @@ export default function Organizations() {
     }
   }
 
+  // An institution with a pending or approved link is listed under "Your institutions",
+  // so the search list only offers the ones you can still connect to.
+  const isActive = (c) => c.status === 'pending' || c.status === 'approved';
+  const linkedTo = (org) => connections.some(c => isActive(c) && (c.org_id === org.id || c.name === org.name));
+  const available = searchResults.filter(org => !linkedTo(org));
+
+  const ROW = {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 16,
+    padding: '14px 18px',
+    background: 'var(--surface-hover)',
+    borderRadius: 'var(--radius-lg)',
+  };
+  const STATUS = {
+    fontSize: 12,
+    fontWeight: 600,
+    padding: '4px 12px',
+    borderRadius: 'var(--radius-md)',
+    background: 'var(--surface)',
+    color: 'var(--text-secondary)',
+    textTransform: 'capitalize',
+  };
+  const DROP_NOTE = { color: 'var(--text-secondary)', fontSize: 13, padding: '12px' };
+  const EMPTY = { color: 'var(--text-secondary)', fontSize: 13, textAlign: 'center', padding: '24px 0' };
+
   return (
     <div className="anim-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 24, width: '100%' }}>
       <div className="page-header">
-        <h2 className="page-header__title">Connected Organizations</h2>
-        <p className="page-header__subtitle">Discover institutions, request placement authorizations, and manage your linked verified credentials</p>
+        <h2 className="page-header__title">Organizations</h2>
+        <p className="page-header__subtitle">Link your college or company so it can see the reports you share with it.</p>
       </div>
 
-      {/* 1. Full-Width Top Card: Discover & Connect with Institutions */}
-      <Card style={{ width: '100%' }}>
-        <CardHeader>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: 12 }}>
-            <div>
-              <CardTitle>Discover & Connect with Institutions</CardTitle>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Search accredited universities, colleges, and enterprise hiring partners to authorize report access
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', background: 'var(--surface-hover)', padding: '4px 10px', borderRadius: 8 }}>
-              {searchResults.length} {searchResults.length === 1 ? 'institution' : 'institutions'} available
-            </div>
+      {/* 1. Search, with a dropdown of institutions you can still connect to */}
+      <Card style={{ width: '100%', overflow: 'visible', zIndex: 2 }}>
+        <CardBody style={{ padding: '16px 20px' }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 10 }}>
+            Find an institution
           </div>
-        </CardHeader>
-        <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 12, width: '100%' }}>
-            <div style={{ flex: 1 }}>
-              <Input
-                id="org-search-q"
-                placeholder="Search by college, university, or company name..."
-                value={searchQuery}
-                onChange={handleQueryChange}
-                style={{ width: '100%' }}
-              />
-            </div>
-            <Button type="submit" loading={searching} style={{ padding: '0 24px' }}>
-              Search
-            </Button>
-          </form>
-
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-              marginTop: 4,
-              maxHeight: '335px',
-              overflowY: 'auto',
-              paddingRight: 6
-            }}
+          <form
+            onSubmit={handleSearchSubmit}
+            style={{ position: 'relative', width: '100%' }}
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
           >
-            {searching ? (
-              <div style={{ color: 'var(--text-secondary)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
-                Searching institutions...
-              </div>
-            ) : searchResults.length === 0 ? (
-              <div style={{ color: 'var(--text-secondary)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
-                {searchQuery ? 'No matching approved institutions found.' : 'No institutions available at this time.'}
-              </div>
-            ) : (
-              searchResults.map(org => {
-                const conn = connections.find(c => c.org_id === org.id || c.name === org.name);
-                const isPending = conn && conn.status === 'pending';
-                const isApproved = conn && conn.status === 'approved';
+            <Input
+              id="org-search-q"
+              placeholder="Search by college, university, or company name..."
+              value={searchQuery}
+              onChange={handleQueryChange}
+              onFocus={() => setOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setOpen(true);
+                  setActiveIdx(i => Math.min(i + 1, available.length - 1));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveIdx(i => Math.max(i - 1, 0));
+                } else if (e.key === 'Enter' && open && available[activeIdx]) {
+                  e.preventDefault();
+                  handleConnect(available[activeIdx]);
+                  setOpen(false);
+                } else if (e.key === 'Escape') {
+                  setOpen(false);
+                }
+              }}
+              autoComplete="off"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls="org-search-list"
+              style={{ width: '100%' }}
+            />
 
-                return (
-                  <div
-                    key={org.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '14px 18px',
-                      background: 'var(--surface-hover)',
-                      borderRadius: 'var(--radius-lg)',
-                      border: '1px solid var(--border)',
-                      gap: 16,
-                      transition: 'border-color 150ms ease, background 150ms ease'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                      <div
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 'var(--radius-md)',
-                          background: 'rgba(7, 152, 212, 0.12)',
-                          color: 'var(--primary)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 18,
-                          fontWeight: 700,
-                          flexShrink: 0
-                        }}
-                      >
-                        🏛️
-                      </div>
+            {open && (
+              <div
+                id="org-search-list"
+                role="listbox"
+                // keep focus in the input while clicking inside the list
+                onMouseDown={(e) => e.preventDefault()}
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  right: 0,
+                  zIndex: 20,
+                  maxHeight: 280,
+                  overflowY: 'auto',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-md)',
+                  boxShadow: 'var(--shadow-lg)',
+                  padding: 6,
+                }}
+              >
+                {searching ? (
+                  <div style={DROP_NOTE}>Searching...</div>
+                ) : available.length === 0 ? (
+                  <div style={DROP_NOTE}>
+                    {searchQuery
+                      ? 'No other institutions match your search.'
+                      : searchResults.length > 0
+                        ? 'You are already linked to every institution on SkillProof.'
+                        : 'No institutions are available yet.'}
+                  </div>
+                ) : (
+                  available.map((org, i) => (
+                    <div
+                      key={org.id}
+                      role="option"
+                      aria-selected={i === activeIdx}
+                      onMouseEnter={() => setActiveIdx(i)}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm)',
+                        background: i === activeIdx ? 'var(--surface-hover)' : 'transparent',
+                      }}
+                    >
                       <div>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 15 }}>{org.name}</div>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 14 }}>{org.name}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', textTransform: 'capitalize', marginTop: 2 }}>
-                          {org.org_type || 'college'} {org.website ? `• ${org.website}` : ''}
+                          {org.org_type || 'college'}{org.website ? ` · ${org.website}` : ''}
                         </div>
                       </div>
+                      <Button size="sm" onClick={() => { handleConnect(org); setOpen(false); }} style={{ padding: '6px 16px' }}>
+                        Connect
+                      </Button>
                     </div>
-
-                    <div>
-                      {isApproved ? (
-                        <span style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          padding: '5px 14px',
-                          borderRadius: 12,
-                          background: 'rgba(16, 185, 129, 0.15)',
-                          color: '#10b981',
-                          border: '1px solid rgba(16, 185, 129, 0.3)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5
-                        }}>
-                          <span>✓</span> CONNECTED
-                        </span>
-                      ) : isPending ? (
-                        <span style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          padding: '5px 14px',
-                          borderRadius: 12,
-                          background: 'rgba(245, 158, 11, 0.15)',
-                          color: '#f59e0b',
-                          border: '1px solid rgba(245, 158, 11, 0.3)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5
-                        }}>
-                          <span>⏳</span> REQUESTED
-                        </span>
-                      ) : (
-                        <Button size="sm" onClick={() => handleConnect(org)} style={{ padding: '7px 18px' }}>
-                          Connect
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
+                  ))
+                )}
+              </div>
             )}
-          </div>
+          </form>
         </CardBody>
       </Card>
 
-      {/* 2. Full-Width Bottom Card: Linked Institutions */}
+      {/* 2. Institutions you are linked to (or have asked to join) */}
       <Card style={{ width: '100%' }}>
         <CardHeader>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-            <CardTitle>Linked Institutions ({connections.length})</CardTitle>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Active Placement Cell & Enterprise Linkages
-            </div>
-          </div>
+          <CardTitle>Your institutions ({connections.length})</CardTitle>
         </CardHeader>
-        <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '335px', overflowY: 'auto', paddingRight: 6 }}>
+        <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '335px', overflowY: 'auto' }}>
           {loading ? (
-            <div style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '24px 0' }}>
-              Loading your institution linkages...
-            </div>
+            <div style={EMPTY}>Loading...</div>
           ) : connections.length === 0 ? (
-            <div style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: '32px 0', fontSize: 13 }}>
-              No connected institutions yet. Use the search bar above to discover and link your university or company.
-            </div>
+            <div style={EMPTY}>You are not linked to any institution yet. Use the search above to find yours.</div>
           ) : (
             connections.map(c => (
-              <div
-                key={c.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '14px 18px',
-                  background: 'var(--surface-hover)',
-                  borderRadius: 'var(--radius-lg)',
-                  border: '1px solid var(--border)'
-                }}
-              >
+              <div key={c.id} style={ROW}>
                 <div>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 15 }}>{c.name}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    {c.connected_at ? `Requested on: ${c.connected_at}` : 'Connected'} • {c.reports_shared} reports shared
+                    {c.connected_at ? `Requested on ${c.connected_at}` : 'Connected'} · {c.reports_shared} {c.reports_shared === 1 ? 'report' : 'reports'} shared
                   </div>
                 </div>
-                <span style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  padding: '4px 12px',
-                  borderRadius: 12,
-                  background: c.status === 'approved' ? 'rgba(16, 185, 129, 0.15)' : c.status === 'rejected' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                  color: c.status === 'approved' ? '#10b981' : c.status === 'rejected' ? '#ef4444' : '#f59e0b',
-                  border: `1px solid ${c.status === 'approved' ? 'rgba(16, 185, 129, 0.3)' : c.status === 'rejected' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
-                }}>
-                  {c.status.toUpperCase()}
-                </span>
+                <span style={STATUS}>{c.status}</span>
               </div>
             ))
           )}

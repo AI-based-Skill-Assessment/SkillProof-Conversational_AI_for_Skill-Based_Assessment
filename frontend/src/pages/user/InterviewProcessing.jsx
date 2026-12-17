@@ -101,10 +101,9 @@ export default function InterviewProcessing() {
 
   return (
     <div
-      className="auth-container"
       style={{
         textAlign: 'center',
-        minHeight: '88vh',
+        minHeight: '80vh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -112,7 +111,6 @@ export default function InterviewProcessing() {
       }}
     >
       <div
-        className="auth-card anim-scale-in"
         style={{
           maxWidth: 520,
           width: '100%',
@@ -123,26 +121,10 @@ export default function InterviewProcessing() {
           gap: 22,
           background: 'var(--surface)',
           border: '1px solid var(--border)',
-          borderRadius: 'var(--radius-2xl)',
-          boxShadow: 'var(--shadow-xl)',
-          position: 'relative',
-          overflow: 'hidden'
+          borderRadius: 'var(--radius-xl)',
+          boxShadow: 'var(--shadow-sm)'
         }}
       >
-        {/* Top ambient glow */}
-        <div
-          style={{
-            position: 'absolute',
-            top: -60,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: 260,
-            height: 120,
-            background: 'radial-gradient(ellipse, rgba(7, 152, 212, 0.18) 0%, transparent 70%)',
-            pointerEvents: 'none'
-          }}
-        />
-
         {/* Neural Orbit & AI Constellation Animation */}
         <div style={{ margin: '8px 0 4px', transform: 'scale(1.05)' }}>
           <NeuralOrbitLoader label="" />
@@ -157,14 +139,10 @@ export default function InterviewProcessing() {
                 fontWeight: 800,
                 textTransform: 'uppercase',
                 letterSpacing: '0.08em',
-                color: 'var(--primary)',
-                background: 'rgba(7, 152, 212, 0.1)',
-                padding: '3px 10px',
-                borderRadius: 20,
-                border: '1px solid rgba(7, 152, 212, 0.25)'
+                color: 'var(--text-secondary)'
               }}
             >
-              Neural Scoring Engine
+              Scoring
             </span>
             <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
               {progress}%
@@ -198,21 +176,18 @@ export default function InterviewProcessing() {
           style={{
             width: '100%',
             height: 8,
-            background: 'rgba(7, 152, 212, 0.12)',
+            background: 'var(--surface-hover)',
             borderRadius: 8,
-            overflow: 'hidden',
-            border: '1px solid var(--border)',
-            position: 'relative'
+            overflow: 'hidden'
           }}
         >
           <div
             style={{
               width: `${progress}%`,
               height: '100%',
-              background: 'linear-gradient(90deg, #0798D4 0%, #38BDF8 50%, #818CF8 100%)',
+              background: 'var(--primary)',
               borderRadius: 8,
-              transition: 'width 80ms ease-out',
-              boxShadow: '0 0 12px rgba(7, 152, 212, 0.6)'
+              transition: 'width 80ms ease-out'
             }}
           />
         </div>
@@ -227,8 +202,7 @@ export default function InterviewProcessing() {
             display: 'flex',
             flexDirection: 'column',
             gap: 12,
-            textAlign: 'left',
-            border: '1px solid var(--border)'
+            textAlign: 'left'
           }}
         >
           {STAGES.map((stage, idx) => {
@@ -267,7 +241,7 @@ export default function InterviewProcessing() {
                     flexShrink: 0
                   }}
                 >
-                  {isDone ? '✓' : isCurrent ? '⚡' : idx + 1}
+                  {isDone ? '✓' : idx + 1}
                 </span>
                 <span style={{ flex: 1, lineHeight: 1.35 }}>{stage.label}</span>
               </div>
