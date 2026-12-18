@@ -145,6 +145,23 @@ export function AuthProvider({ children }) {
     setRole(currentPortalRole);
   }, [getActiveRole]);
 
+  // ── Signed out in another tab ──────────────────────────────────────────────
+  // Tabs share localStorage. When another tab signs out (or its session ends),
+  // drop this tab's user too, so the route guard sends it to sign-in instead of
+  // leaving pages that fail every request.
+  useEffect(() => {
+    function onStorage(e) {
+      const currentPortalRole = getActiveRole(window.location.pathname);
+      const key = `skillproof_${currentPortalRole}_access_token`;
+      if ((e.key === key || e.key === null) && !localStorage.getItem(key)) {
+        setUser(null);
+        setRole(currentPortalRole);
+      }
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [getActiveRole]);
+
   // ── Update local user cache ────────────────────────────────────────────────
   const updateUserCache = useCallback((updatedProfile) => {
     const currentPortalRole = getActiveRole(window.location.pathname);

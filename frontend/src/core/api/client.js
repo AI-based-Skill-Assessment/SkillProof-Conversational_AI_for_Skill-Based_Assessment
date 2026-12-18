@@ -77,6 +77,16 @@ client.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // No token at all (signed out, e.g. in another tab): the API answers 403
+    // "Not authenticated". Go to sign-in instead of leaving the page stuck.
+    if (role && status === 403 && !localStorage.getItem(`skillproof_${role}_access_token`)) {
+      localStorage.removeItem(`skillproof_${role}_refresh_token`);
+      localStorage.removeItem(`skillproof_${role}_user`);
+      window.location.href = role === 'user' ? '/user/signin?expired=true'
+        : role === 'org' ? '/org/signin?expired=true' : '/admin/login';
+      return Promise.reject(error);
+    }
+
     // If request is on a public page with no role, do not attempt role-specific refresh or logout
     if (!role) {
       return Promise.reject(error);

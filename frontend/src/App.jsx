@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import PageErrorBoundary, { lazyPage } from './components/common/PageErrorBoundary';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import ROUTES from './core/routes';
 import ProtectedRoute, { GuestRoute } from './core/auth/ProtectedRoute';
@@ -16,69 +17,69 @@ import AdminLayout from './layouts/AdminLayout';
 // The landing page is the first screen most visitors see, so it ships in the
 // main bundle instead of waiting for a separate chunk to download.
 import LandingPage from './pages/public/LandingPage';
-const NotFound = lazy(() => import('./pages/public/NotFound'));
-const OrganizationLandingPage = lazy(() => import('./pages/public/OrganizationLandingPage'));
-const HowItWorks = lazy(() => import('./pages/public/HowItWorks'));
-const Security = lazy(() => import('./pages/public/Security'));
-const PublicReportVerify = lazy(() => import('./pages/public/PublicReportVerify'));
-const PublicCredentialVerify = lazy(() => import('./pages/public/PublicCredentialVerify'));
-const LoadingDemosPage = lazy(() => import('./pages/public/LoadingDemosPage'));
-const AmbientEffectsDemoPage = lazy(() => import('./pages/public/AmbientEffectsDemoPage'));
+const NotFound = lazyPage(() => import('./pages/public/NotFound'));
+const OrganizationLandingPage = lazyPage(() => import('./pages/public/OrganizationLandingPage'));
+const HowItWorks = lazyPage(() => import('./pages/public/HowItWorks'));
+const Security = lazyPage(() => import('./pages/public/Security'));
+const PublicReportVerify = lazyPage(() => import('./pages/public/PublicReportVerify'));
+const PublicCredentialVerify = lazyPage(() => import('./pages/public/PublicCredentialVerify'));
+const LoadingDemosPage = lazyPage(() => import('./pages/public/LoadingDemosPage'));
+const AmbientEffectsDemoPage = lazyPage(() => import('./pages/public/AmbientEffectsDemoPage'));
 
 // ── Pages: Candidate / User Portal ───────────────────────────────────────────
-const UserSignIn = lazy(() => import('./pages/user/SignIn'));
-const UserSignUp = lazy(() => import('./pages/user/SignUp'));
-const UserForgotPassword = lazy(() => import('./pages/user/ForgotPassword'));
-const UserAccountTypeSetup = lazy(() => import('./pages/user/AccountTypeSetup'));
-const UserFaceRegistration = lazy(() => import('./pages/user/FaceRegistration'));
-const UserVoiceRegistration = lazy(() => import('./pages/user/VoiceRegistration'));
-const UserDashboard = lazy(() => import('./pages/user/Dashboard'));
-const UserNewAssessment = lazy(() => import('./pages/user/NewAssessment'));
-const UserCertificateAssessment = lazy(() => import('./pages/user/CertificateAssessment'));
-const UserSkillAssessment = lazy(() => import('./pages/user/SkillAssessment'));
-const UserAssessmentReview = lazy(() => import('./pages/user/AssessmentReview'));
-const UserInterviewCheck = lazy(() => import('./pages/user/InterviewCheck'));
-const BiometricCheckPage = lazy(() => import('./pages/user/BiometricCheckPage'));
-const UserInterviewSession = lazy(() => import('./pages/user/InterviewSession'));
-const UserInterviewProcessing = lazy(() => import('./pages/user/InterviewProcessing'));
-const UserReportsList = lazy(() => import('./pages/user/ReportsList'));
-const UserReportDetail = lazy(() => import('./pages/user/ReportDetail'));
-const UserCertificates = lazy(() => import('./pages/user/Certificates'));
-const UserOrganizations = lazy(() => import('./pages/user/Organizations'));
-const UserProfile = lazy(() => import('./pages/user/Profile'));
-const UserSettings = lazy(() => import('./pages/user/Settings'));
-const UserNotifications = lazy(() => import('./pages/user/Notifications'));
-const UserDrives = lazy(() => import('./pages/user/Drives'));
-const UserJoinDrive = lazy(() => import('./pages/user/JoinDrive'));
+const UserSignIn = lazyPage(() => import('./pages/user/SignIn'));
+const UserSignUp = lazyPage(() => import('./pages/user/SignUp'));
+const UserForgotPassword = lazyPage(() => import('./pages/user/ForgotPassword'));
+const UserAccountTypeSetup = lazyPage(() => import('./pages/user/AccountTypeSetup'));
+const UserFaceRegistration = lazyPage(() => import('./pages/user/FaceRegistration'));
+const UserVoiceRegistration = lazyPage(() => import('./pages/user/VoiceRegistration'));
+const UserDashboard = lazyPage(() => import('./pages/user/Dashboard'));
+const UserNewAssessment = lazyPage(() => import('./pages/user/NewAssessment'));
+const UserCertificateAssessment = lazyPage(() => import('./pages/user/CertificateAssessment'));
+const UserSkillAssessment = lazyPage(() => import('./pages/user/SkillAssessment'));
+const UserAssessmentReview = lazyPage(() => import('./pages/user/AssessmentReview'));
+const UserInterviewCheck = lazyPage(() => import('./pages/user/InterviewCheck'));
+const BiometricCheckPage = lazyPage(() => import('./pages/user/BiometricCheckPage'));
+const UserInterviewSession = lazyPage(() => import('./pages/user/InterviewSession'));
+const UserInterviewProcessing = lazyPage(() => import('./pages/user/InterviewProcessing'));
+const UserReportsList = lazyPage(() => import('./pages/user/ReportsList'));
+const UserReportDetail = lazyPage(() => import('./pages/user/ReportDetail'));
+const UserCertificates = lazyPage(() => import('./pages/user/Certificates'));
+const UserOrganizations = lazyPage(() => import('./pages/user/Organizations'));
+const UserProfile = lazyPage(() => import('./pages/user/Profile'));
+const UserSettings = lazyPage(() => import('./pages/user/Settings'));
+const UserNotifications = lazyPage(() => import('./pages/user/Notifications'));
+const UserDrives = lazyPage(() => import('./pages/user/Drives'));
+const UserJoinDrive = lazyPage(() => import('./pages/user/JoinDrive'));
 
 // ── Pages: Organisation Portal ───────────────────────────────────────────────
-const OrgSignIn = lazy(() => import('./pages/org/SignIn'));
-const OrgSignUp = lazy(() => import('./pages/org/SignUp'));
-const OrgPendingApproval = lazy(() => import('./pages/org/PendingApproval'));
-const OrgGoogleOnboard = lazy(() => import('./pages/org/GoogleOnboard'));
-const OrgDashboard = lazy(() => import('./pages/org/Dashboard'));
-const OrgCandidates = lazy(() => import('./pages/org/Candidates'));
-const OrgCandidateDetail = lazy(() => import('./pages/org/CandidateDetail'));
-const OrgReports = lazy(() => import('./pages/org/Reports'));
-const OrgQRVerification = lazy(() => import('./pages/org/QRVerification'));
-const OrgAnalytics = lazy(() => import('./pages/org/Analytics'));
-const OrgDrives = lazy(() => import('./pages/org/Drives'));
-const OrgDriveDetail = lazy(() => import('./pages/org/DriveDetail'));
-const OrgProfile = lazy(() => import('./pages/org/Profile'));
-const OrgSettings = lazy(() => import('./pages/org/Settings'));
+const OrgSignIn = lazyPage(() => import('./pages/org/SignIn'));
+const OrgSignUp = lazyPage(() => import('./pages/org/SignUp'));
+const OrgPendingApproval = lazyPage(() => import('./pages/org/PendingApproval'));
+const OrgGoogleOnboard = lazyPage(() => import('./pages/org/GoogleOnboard'));
+const OrgDashboard = lazyPage(() => import('./pages/org/Dashboard'));
+const OrgCandidates = lazyPage(() => import('./pages/org/Candidates'));
+const OrgCandidateDetail = lazyPage(() => import('./pages/org/CandidateDetail'));
+const OrgReports = lazyPage(() => import('./pages/org/Reports'));
+const OrgQRVerification = lazyPage(() => import('./pages/org/QRVerification'));
+const OrgAnalytics = lazyPage(() => import('./pages/org/Analytics'));
+const OrgDrives = lazyPage(() => import('./pages/org/Drives'));
+const OrgDriveDetail = lazyPage(() => import('./pages/org/DriveDetail'));
+const OrgProfile = lazyPage(() => import('./pages/org/Profile'));
+const OrgSettings = lazyPage(() => import('./pages/org/Settings'));
 
 // ── Pages: Admin Portal ──────────────────────────────────────────────────────
-const AdminLogin = lazy(() => import('./pages/admin/Login'));
-const AdminTwoFactorVerify = lazy(() => import('./pages/admin/TwoFactorVerify'));
-const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
-const AdminOrgsList = lazy(() => import('./pages/admin/OrganizationsList'));
-const AdminOrgCreate = lazy(() => import('./pages/admin/OrganizationCreate'));
-const AdminOrgDetail = lazy(() => import('./pages/admin/OrganizationDetail'));
-const AdminOrgEdit = lazy(() => import('./pages/admin/OrganizationEdit'));
-const AdminUsers = lazy(() => import('./pages/admin/Users'));
-const AdminAssessments = lazy(() => import('./pages/admin/Assessments'));
-const AdminActivity = lazy(() => import('./pages/admin/Activity'));
-const AdminSettings = lazy(() => import('./pages/admin/Settings'));
+const AdminLogin = lazyPage(() => import('./pages/admin/Login'));
+const AdminTwoFactorVerify = lazyPage(() => import('./pages/admin/TwoFactorVerify'));
+const AdminDashboard = lazyPage(() => import('./pages/admin/Dashboard'));
+const AdminOrgsList = lazyPage(() => import('./pages/admin/OrganizationsList'));
+const AdminOrgCreate = lazyPage(() => import('./pages/admin/OrganizationCreate'));
+const AdminOrgDetail = lazyPage(() => import('./pages/admin/OrganizationDetail'));
+const AdminOrgEdit = lazyPage(() => import('./pages/admin/OrganizationEdit'));
+const AdminUsers = lazyPage(() => import('./pages/admin/Users'));
+const AdminAssessments = lazyPage(() => import('./pages/admin/Assessments'));
+const AdminActivity = lazyPage(() => import('./pages/admin/Activity'));
+const AdminSettings = lazyPage(() => import('./pages/admin/Settings'));
 
 import NetworkStatusFallback from './components/common/NetworkStatusFallback';
 import CursorSpark from './components/common/CursorSpark';
@@ -94,6 +95,7 @@ export default function App() {
       <CommandPalette />
       <CursorSpark />
       <NetworkStatusFallback />
+      <PageErrorBoundary>
       <Suspense fallback={<div className="route-loading" aria-busy="true" />}>
       <Routes>
         {/* ── 1. Public Marketing Routes & QR Audit Verification ──────────────── */}
@@ -266,6 +268,7 @@ export default function App() {
         </Route>
       </Routes>
       </Suspense>
+      </PageErrorBoundary>
     </BrowserRouter>
   );
 }
