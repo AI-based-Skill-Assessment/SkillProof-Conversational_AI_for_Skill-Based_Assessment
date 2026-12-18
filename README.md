@@ -49,7 +49,7 @@ SkillProof enables organisations (colleges, companies, placement cells) to verif
 │                 │ ──────────────► │                  │
 │  React Frontend │                 │  FastAPI Backend  │
 │  (Vite + SPA)   │ ◄────────────── │  (Async Python)   │
-│  Port: 5173     │    JSON         │  Port: 8001       │
+│  Port: 5173     │    JSON         │  Port: 8000       │
 └─────────────────┘                 └────────┬─────────┘
                                              │
                          ┌───────────────────┼───────────────────┐
@@ -338,11 +338,11 @@ The default admin account is created automatically the first time the backend st
 
 ### Step 8 — Run the Application
 
-#### Terminal 1 — Backend (port 8001)
+#### Terminal 1 — Backend (port 8000)
 
 ```bash
 cd backend
-python -m uvicorn app.main:app --reload --port 8001
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
 #### Terminal 2 — Frontend (port 5173)
@@ -417,7 +417,7 @@ On first login, you will be prompted to scan a **QR code with Google Authenticat
 | Candidate      | http://localhost:5173/user/signin       |
 | Organisation   | http://localhost:5173/org/signin        |
 | System Admin   | http://localhost:5173/admin             |
-| API Docs       | http://localhost:8001/docs              |
+| API Docs       | http://localhost:8000/docs              |
 
 ---
 
@@ -449,8 +449,8 @@ On first login, you will be prompted to scan a **QR code with Google Authenticat
 
 Once the backend is running, interactive API docs are available at:
 
-- **Swagger UI:** http://localhost:8001/docs
-- **ReDoc:** http://localhost:8001/redoc
+- **Swagger UI:** http://localhost:8000/docs
+- **ReDoc:** http://localhost:8000/redoc
 
 Key API endpoint groups:
 
@@ -548,7 +548,7 @@ DeepFace and SpeechBrain download pre-trained models on first use. Ensure you ha
 
 ### Port conflicts
 
-Default ports: PostgreSQL (5433 on the host), Redis (6379), Backend (8001), Frontend (5173). Change in `.env` and `docker-compose.yml` if these are occupied.
+Default ports: PostgreSQL (5433 on the host), Redis (6379), Backend (8000), Frontend (5173). Change in `.env` and `docker-compose.yml` if these are occupied.
 
 ---
 

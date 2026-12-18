@@ -24,7 +24,7 @@ export default function PublicCredentialVerify() {
 
         const isExternal = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
         const apiBase = isExternal
-          ? `${window.location.protocol}//${window.location.hostname}:8001/api/v1`
+          ? `${window.location.protocol}//${window.location.hostname}:8000/api/v1`
           : '/api/v1';
 
         const res = await fetch(`${apiBase}/verify/credential/public/${hash}`);

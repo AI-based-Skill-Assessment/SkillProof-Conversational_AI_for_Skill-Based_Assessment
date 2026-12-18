@@ -186,7 +186,7 @@ async def server_info():
             lan_ip = socket.gethostbyname(socket.gethostname())
         except Exception:
             lan_ip = "localhost"
-    return {"lan_ip": lan_ip, "port": settings.PORT, "frontend_port": 5173}
+    return {"lan_ip": lan_ip, "port": 8000, "frontend_port": 5173}
 
 
 # The legacy standalone HTML pages (biometric_enroll.html, score_card.html,
