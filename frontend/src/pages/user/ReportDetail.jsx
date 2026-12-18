@@ -6,6 +6,7 @@ import { apiErrorMessage } from '../../utils/apiError';
 import { Card, CardHeader, CardTitle, CardBody } from '../../components/common/Card';
 import StatusBadge from '../../components/common/StatusBadge';
 import QRDisplay from '../../components/common/QRDisplay';
+import InfoTip from '../../components/common/InfoTip';
 import { formatScore, scoreColor, scoreLabel, verdictVariant } from '../../utils/formatScore';
 import { verdictLabel } from '../../utils/assessmentLabels';
 import { formatDate } from '../../utils/formatDate';
@@ -15,40 +16,82 @@ import { NeuralOrbitLoader } from '../../components/common/LoadingAnimations';
 import ROUTES from '../../core/routes';
 import '../../styles/pages/portal.css';
 
-const FLUENCY_LABEL = { fluent: 'Fluent', 'mostly fluent': 'Mostly fluent', hesitant: 'Hesitant' };
-const PACE_LABEL = { slow: 'Slow', steady: 'Steady', fast: 'Fast' };
+// Answer feedback and the full transcript share one card with two tabs, so the
+// per-answer feedback has its own place instead of sitting in the main report.
+function InterviewReview({ feedback = [], transcript }) {
+  const hasFeedback = feedback.length > 0;
+  const [tab, setTab] = useState(hasFeedback ? 'feedback' : 'transcript');
+  const tabStyle = (active) => ({
+    padding: '6px 14px',
+    borderRadius: 'var(--radius-md)',
+    border: 'none',
+    background: active ? 'var(--surface-hover)' : 'transparent',
+    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: 'pointer',
+  });
 
-// Delivery of the spoken answers (pace, fillers, pauses). Shown next to the
-// skill scores, never part of them.
-function CommunicationCard({ data }) {
-  const stats = [
-    { label: 'Fluency', value: FLUENCY_LABEL[data.fluency] || '—' },
-    { label: 'Speaking pace', value: data.wpm != null ? `${data.wpm} wpm` : '—', hint: PACE_LABEL[data.pace] },
-    { label: 'Filler words', value: `${data.filler_rate ?? 0} / 100 words` },
-    { label: 'Long pauses', value: data.long_pauses_per_min != null ? `${data.long_pauses_per_min} / min` : '—' },
-  ];
   return (
     <Card>
-      <CardHeader><CardTitle>Communication</CardTitle></CardHeader>
-      <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div className="report-comm-grid">
-          {stats.map(s => (
-            <div key={s.label} className="report-comm-stat">
-              <div className="report-comm-stat__label">{s.label}</div>
-              <div className="report-comm-stat__value">{s.value}</div>
-              {s.hint && <div className="report-comm-stat__hint">{s.hint}</div>}
-            </div>
-          ))}
+      <CardHeader>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', width: '100%' }}>
+          <CardTitle>Interview review</CardTitle>
+          <div role="tablist" style={{ display: 'flex', gap: 4 }}>
+            {hasFeedback && (
+              <button type="button" role="tab" aria-selected={tab === 'feedback'} style={tabStyle(tab === 'feedback')} onClick={() => setTab('feedback')}>
+                Answer feedback
+              </button>
+            )}
+            <button type="button" role="tab" aria-selected={tab === 'transcript'} style={tabStyle(tab === 'transcript')} onClick={() => setTab('transcript')}>
+              Full transcript
+            </button>
+          </div>
         </div>
-        {data.notes?.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 20, listStyleType: 'disc', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {data.notes.map(n => <li key={n} style={{ fontSize: 14, lineHeight: 1.5 }}>{n}</li>)}
-          </ul>
+      </CardHeader>
+      <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {tab === 'feedback' && hasFeedback ? (
+          feedback.map(fb => (
+            <div key={fb.answer_number} style={{ background: 'var(--surface-hover)', borderRadius: 'var(--radius-lg)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+                <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.5 }}>
+                  <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>Q{fb.answer_number}. </span>{fb.question}
+                </div>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                  {fb.rating === 'strong' ? 'Strong' : fb.rating === 'weak' ? 'Weak' : 'Partial'}
+                </span>
+              </div>
+              <details>
+                <summary style={{ fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}>Your answer</summary>
+                <p style={{ fontSize: 13, margin: '8px 0 0', lineHeight: 1.6 }}>{fb.answer}</p>
+              </details>
+              {fb.feedback && <p style={{ fontSize: 14, margin: 0, lineHeight: 1.6 }}>{fb.feedback}</p>}
+              {fb.strong_answer_points?.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+                    A strong answer would cover
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {fb.strong_answer_points.map((pt, i) => <li key={i} style={{ fontSize: 13, lineHeight: 1.5 }}>{pt}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ))
+        ) : transcript && transcript.length > 0 ? (
+          transcript.map((msg, idx) => (
+            <div key={idx} style={{ padding: '12px 16px', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', fontSize: 13, lineHeight: 1.5 }}>
+              <div style={{ fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                {msg.role === 'user' ? 'Candidate' : 'Interviewer'}
+              </div>
+              <div style={{ color: 'var(--text-primary)' }}>{msg.content}</div>
+            </div>
+          ))
+        ) : (
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '10px 0' }}>
+            No spoken responses were submitted during this assessment.
+          </div>
         )}
-        <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: 0 }}>
-          From {data.spoken_answers} spoken answer{data.spoken_answers === 1 ? '' : 's'} ({data.speaking_minutes} min).
-          Measured from the audio; describes delivery only, not accent or grammar, and is not part of the skill score.
-        </p>
       </CardBody>
     </Card>
   );
@@ -353,29 +396,31 @@ export default function ReportDetail() {
           </Card>
 
           {report.skill_breakdown.length > 0 && (
-            <Card>
+            // overflow visible so the details tooltip is not clipped by the card
+            <Card style={{ overflow: 'visible' }}>
               <CardHeader><CardTitle>Score by skill</CardTitle></CardHeader>
-              <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {/* One grid for all rows, so every bar starts and ends at the same place */}
+              <CardBody style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 200px) 1fr auto', alignItems: 'center', columnGap: 14, rowGap: 12 }}>
                 {report.skill_breakdown.map((sk, i) => (
-                  <div key={(sk.name || 'skill') + i} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 700, fontSize: 15 }}>{sk.name || 'Skill'}</span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 800, color: scoreColor(sk.overall), fontVariantNumeric: 'tabular-nums' }}>{formatScore(sk.overall)}%</span>
-                        {sk.verdict && <StatusBadge variant={verdictVariant(sk.verdict)}>{verdictLabel(sk.verdict)}</StatusBadge>}
-                      </span>
+                  <div key={(sk.name || 'skill') + i} style={{ display: 'contents' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <span style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sk.name || 'Skill'}</span>
+                      <InfoTip label={`Details for ${sk.name || 'this skill'}`}>
+                        <span style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-secondary)', marginBottom: sk.reasoning ? 8 : 0 }}>
+                          <span>Depth <strong style={{ color: 'var(--text-primary)' }}>{formatScore(sk.depth)}</strong></span>
+                          <span>Specificity <strong style={{ color: 'var(--text-primary)' }}>{formatScore(sk.specificity)}</strong></span>
+                          <span>Consistency <strong style={{ color: 'var(--text-primary)' }}>{formatScore(sk.consistency)}</strong></span>
+                        </span>
+                        {sk.reasoning && <span style={{ display: 'block' }}>{sk.reasoning}</span>}
+                      </InfoTip>
+                    </span>
+                    <div style={{ height: 6, background: 'var(--border)', borderRadius: 3, overflow: 'hidden' }} aria-hidden="true">
+                      <div style={{ width: Math.max(0, Math.min(100, sk.overall || 0)) + '%', height: '100%', background: scoreColor(sk.overall), borderRadius: 3 }} />
                     </div>
-                    <div style={{ height: 8, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }} aria-hidden="true">
-                      <div style={{ width: Math.max(0, Math.min(100, sk.overall || 0)) + '%', height: '100%', background: scoreColor(sk.overall), borderRadius: 4 }} />
-                    </div>
-                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-secondary)' }}>
-                      <span>Depth <strong style={{ color: 'var(--text-primary)' }}>{formatScore(sk.depth)}</strong></span>
-                      <span>Specificity <strong style={{ color: 'var(--text-primary)' }}>{formatScore(sk.specificity)}</strong></span>
-                      <span>Consistency <strong style={{ color: 'var(--text-primary)' }}>{formatScore(sk.consistency)}</strong></span>
-                    </div>
-                    {report.skill_breakdown.length > 1 && sk.reasoning && (
-                      <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>{sk.reasoning}</p>
-                    )}
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
+                      <span style={{ fontWeight: 700, color: scoreColor(sk.overall), fontVariantNumeric: 'tabular-nums', minWidth: 48, textAlign: 'right' }}>{formatScore(sk.overall)}%</span>
+                      {sk.verdict && <StatusBadge variant={verdictVariant(sk.verdict)}>{verdictLabel(sk.verdict)}</StatusBadge>}
+                    </span>
                   </div>
                 ))}
               </CardBody>
@@ -403,79 +448,9 @@ export default function ReportDetail() {
             </Card>
           </div>
 
-          {report.communication && <CommunicationCard data={report.communication} />}
-
-          {/* Answer-by-answer feedback — screen only */}
-          {report.answer_feedback.length > 0 && (
-            <div className="report-non-printable">
-              <Card>
-                <CardHeader><CardTitle>Feedback on each answer</CardTitle></CardHeader>
-                <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  {report.answer_feedback.map(fb => (
-                    <div key={fb.answer_number} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.5 }}>
-                          <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>Q{fb.answer_number}. </span>{fb.question}
-                        </div>
-                        <StatusBadge variant={fb.rating === 'strong' ? 'success' : fb.rating === 'weak' ? 'error' : 'warning'}>
-                          {fb.rating === 'strong' ? 'Strong' : fb.rating === 'weak' ? 'Weak' : 'Partial'}
-                        </StatusBadge>
-                      </div>
-                      <details>
-                        <summary style={{ fontSize: 13, color: 'var(--text-secondary)', cursor: 'pointer' }}>Your answer</summary>
-                        <p style={{ fontSize: 13, margin: '8px 0 0', lineHeight: 1.6 }}>{fb.answer}</p>
-                      </details>
-                      {fb.feedback && <p style={{ fontSize: 14, margin: 0, lineHeight: 1.6 }}>{fb.feedback}</p>}
-                      {fb.strong_answer_points?.length > 0 && (
-                        <div style={{ background: 'var(--surface-hover)', borderRadius: 'var(--radius-md)', padding: '10px 14px' }}>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                            A strong answer would cover
-                          </div>
-                          <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            {fb.strong_answer_points.map((pt, i) => <li key={i} style={{ fontSize: 13, lineHeight: 1.5 }}>{pt}</li>)}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </CardBody>
-              </Card>
-            </div>
-          )}
-
-          {/* Candidate Interview Q&A Transcript — screen only, omitted from single-page PDF */}
+          {/* Answer feedback and transcript, one card with tabs — screen only */}
           <div className="report-non-printable">
-            <Card>
-              <CardHeader><CardTitle>Candidate Interview Transcript</CardTitle></CardHeader>
-              <CardBody>
-                {report.transcript && report.transcript.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    {report.transcript.map((msg, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          padding: '12px 16px',
-                          borderRadius: 'var(--radius-md)',
-                          background: msg.role === 'user' ? 'rgba(18, 163, 126, 0.1)' : 'var(--surface-elevated)',
-                          border: msg.role === 'user' ? '1px solid rgba(18, 163, 126, 0.3)' : '1px solid var(--border)',
-                          fontSize: 13,
-                          lineHeight: 1.5
-                        }}
-                      >
-                        <div style={{ fontWeight: 700, color: msg.role === 'user' ? 'var(--primary)' : 'var(--text-secondary)', marginBottom: 4, textTransform: 'uppercase', fontSize: 11 }}>
-                          {msg.role === 'user' ? 'Candidate Spoken Response' : 'AI Interviewer Question'}
-                        </div>
-                        <div style={{ color: 'var(--text-primary)' }}>{msg.content}</div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontStyle: 'italic', padding: '10px 0' }}>
-                    No spoken responses were submitted by the candidate during this assessment session.
-                  </div>
-                )}
-              </CardBody>
-            </Card>
+            <InterviewReview feedback={report.answer_feedback} transcript={report.transcript} />
           </div>
         </div>
 
